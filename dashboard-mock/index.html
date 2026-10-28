@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smart Alarm Clock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800;9..144,900&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="src/style.css" />
+</head>
+<body>
+
+<section class="hero" id="scene">
+  <header class="nav">
+    <div class="nav__brand">
+      <span class="nav__logo">
+        <svg viewBox="0 0 24 24"><path d="M12 4V2M12 22v-2M4 12H2m20 0h-2M5.6 5.6 4.2 4.2m15.6 1.4 1.4-1.4M5.6 18.4l-1.4 1.4m15.6-1.4 1.4 1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>
+      </span>
+      Smart Alarm Clock
+    </div>
+    <nav class="nav__links">
+      <a href="#alarms" class="pill-link">Alarms</a>
+      <a href="#test" class="pill-link">Test</a>
+      <span class="pill-dark" id="onlineStatus" title="Device last heard from recently"><span class="dot"></span>Clock online</span>
+    </nav>
+  </header>
+
+  <div class="hero__sky">
+    <div class="cloud cloud--a"></div>
+    <div class="cloud cloud--b"></div>
+    <div class="cloud cloud--c"></div>
+    <div class="stars" id="stars"></div>
+    <div class="celestial" id="celestial"></div>
+    <svg class="mountain" viewBox="0 0 400 220" preserveAspectRatio="none"><polygon points="140,220 230,40 320,220" /><polygon class="mountain__cap" points="230,40 255,85 205,85" /></svg>
+    <svg class="hill hill--back" viewBox="0 0 1400 260" preserveAspectRatio="none"><path d="M0,140 C200,80 420,110 650,95 C880,80 1100,120 1400,100 L1400,260 L0,260 Z"/></svg>
+    <svg class="hill hill--front" viewBox="0 0 1400 260" preserveAspectRatio="none"><path d="M0,190 C220,150 460,185 700,165 C960,145 1180,190 1400,170 L1400,260 L0,260 Z"/></svg>
+    <svg class="torii" viewBox="0 0 90 90"><rect x="6" y="14" width="78" height="9"/><rect x="0" y="30" width="90" height="7"/><rect x="18" y="20" width="9" height="70"/><rect x="63" y="20" width="9" height="70"/></svg>
+    <svg class="pine pine--a" viewBox="0 0 40 60"><polygon points="20,0 40,60 0,60"/></svg>
+    <svg class="pine pine--b" viewBox="0 0 40 60"><polygon points="20,0 40,60 0,60"/></svg>
+    <svg class="pine pine--c" viewBox="0 0 40 60"><polygon points="20,0 40,60 0,60"/></svg>
+    <div class="firefly-field" id="ambientFireflies"></div>
+  </div>
+
+  <div class="hero__content">
+    <h1>The alarm that<br />won't let you<br />sleep in.</h1>
+    <p class="hero__sub">Wave at the sensor to stop the music. Holding still doesn't count.</p>
+    <div class="hero__actions">
+      <button class="btn btn--primary" id="heroSetBtn">Set an alarm</button>
+      <button class="btn btn--ghost" id="heroTestBtn">Try a test ring</button>
+    </div>
+  </div>
+
+  <div class="status-card" id="statusCard">
+    <div class="status-card__scene" id="statusScene">
+      <svg class="vhill vhill--back" viewBox="0 0 400 140" preserveAspectRatio="none"><path d="M0,70 C100,40 220,60 400,45 L400,140 L0,140 Z"/></svg>
+      <svg class="vhill vhill--front" viewBox="0 0 400 140" preserveAspectRatio="none"><path d="M0,95 C120,70 260,100 400,80 L400,140 L0,140 Z"/></svg>
+      <div class="vcelestial" id="vCelestial"></div>
+      <svg class="house" viewBox="0 0 90 70"><polygon class="house__roof" points="5,34 45,4 85,34"/><rect class="house__body" x="14" y="32" width="62" height="36"/><rect class="house__window" x="24" y="42" width="14" height="14"/><rect class="house__door" x="56" y="46" width="12" height="22"/><rect class="house__chimney" x="62" y="12" width="9" height="20"/></svg>
+      <span class="status-card__pill" id="statePill">Idle</span>
+    </div>
+    <p class="status-card__date" id="clockDate">-</p>
+    <div class="status-card__clock"><span id="clockTime">--:--</span><span id="clockSec">:--</span></div>
+    <p class="status-card__summary" id="statusSummary">-</p>
+
+    <div class="status-card__ring" id="ringPanel" hidden>
+      <hr class="dashed" />
+      <div class="ring-head">
+        <strong id="ringLabel">Wake up! Wave!</strong>
+        <span id="jarCount">0 of 0 waves</span>
+      </div>
+      <div class="leaves" id="leaves"></div>
+      <div class="ring-actions">
+        <button class="btn btn--wavegreen" id="waveSimBtn">Wave (simulate)</button>
+        <button class="btn btn--outline" id="holdBtn">Hold hand still</button>
+        <button class="btn btn--outline-red" id="stopBtn">Stop music</button>
+      </div>
+      <p class="ring-hint" id="ringHint"></p>
+    </div>
+  </div>
+</section>
+
+<section class="alarms" id="alarms">
+  <div class="alarms__head">
+    <div>
+      <h2>Your alarms</h2>
+      <p id="slotsHint">-</p>
+    </div>
+    <button class="btn btn--outline-dark" id="addAlarmBtn">+ Add alarm</button>
+  </div>
+
+  <div class="alarms__grid" id="alarmsList"></div>
+
+  <div class="edit-panel" id="editPanel" hidden>
+    <div class="edit-panel__head">
+      <span class="num-badge" id="editBadge">1</span>
+      <h3 id="editTitle">Edit alarm</h3>
+    </div>
+    <div class="edit-panel__row">
+      <label class="field">Name (dashboard only)
+        <input type="text" id="editName" placeholder="Morning class" />
+      </label>
+      <label class="field">Time
+        <input type="time" id="editTime" step="1" />
+      </label>
+      <label class="field">Waves to stop (1 to 20)
+        <div class="stepper" id="editWaveStepper">
+          <button type="button" data-step="-1">−</button>
+          <span id="editWaveValue">5</span>
+          <button type="button" data-step="1">+</button>
+        </div>
+      </label>
+    </div>
+    <div class="edit-panel__days">
+      <span>Repeat on (none selected = rings once)</span>
+      <div class="day-pills" id="editDays"></div>
+    </div>
+    <div class="edit-panel__actions">
+      <button class="btn btn--outline" id="editCancelBtn">Cancel</button>
+      <button class="btn btn--primary" id="editSaveBtn">Save and send to clock</button>
+    </div>
+  </div>
+</section>
+
+<section class="bottom" id="test">
+  <div class="panel test-panel">
+    <h2>Test ring</h2>
+    <p>Ring right now, no waiting for the alarm time.</p>
+    <div class="stepper-row">
+      <span>Waves to stop</span>
+      <div class="stepper" id="testStepper">
+        <button type="button" data-step="-1">−</button>
+        <span id="testWaveValue">5</span>
+        <button type="button" data-step="1">+</button>
+      </div>
+    </div>
+    <button class="btn btn--primary" id="ringNowBtn">Ring now</button>
+  </div>
+
+  <div class="panel results-panel">
+    <h2>Last results</h2>
+    <div class="result-card result-card--blue">
+      <span class="result-card__label">Last wake-up</span>
+      <strong id="lastWakeText">No wake-ups recorded yet</strong>
+    </div>
+    <div class="result-card result-card--tan">
+      <span class="result-card__label">Last skipped alarm</span>
+      <strong id="lastSkipText">None skipped yet</strong>
+      <p>If an alarm comes due while another is ringing, it is skipped and noted here.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <div>
+    <p class="footer__brand">Smart Alarm Clock</p>
+    <p class="footer__sub">Embedded Systems Final Project · NUCLEO-F411RE + ESP32-S3 + Cloud</p>
+  </div>
+  <p class="footer__tagline">Sleep tight. Wake up properly.</p>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script src="src/app.js"></script>
+</body>
+</html>
