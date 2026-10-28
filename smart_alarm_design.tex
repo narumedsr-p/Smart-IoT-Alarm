@@ -1,0 +1,713 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
+\usepackage{booktabs,tabularx,longtable,array}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{enumitem}
+\usepackage{forest}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- colours per member ----------
+\definecolor{mOne}{HTML}{2563EB}   % M1 cloud/UI
+\definecolor{mTwo}{HTML}{EA580C}   % M2 ESP32/system
+\definecolor{mThree}{HTML}{16A34A} % M3 logic/sensor
+\definecolor{mFour}{HTML}{9333EA}  % M4 actuator/mgmt
+\definecolor{mAll}{HTML}{475569}   % shared
+\definecolor{crit}{HTML}{DC2626}
+\definecolor{codebg}{HTML}{F5F5F4}
+
+\newcommand{\MOne}{\textcolor{mOne}{\textbf{M1}}}
+\newcommand{\MTwo}{\textcolor{mTwo}{\textbf{M2}}}
+\newcommand{\MThree}{\textcolor{mThree}{\textbf{M3}}}
+\newcommand{\MFour}{\textcolor{mFour}{\textbf{M4}}}
+\newcommand{\MAll}{\textcolor{mAll}{\textbf{All}}}
+
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},
+  frame=single,rulecolor=\color{black!15},columns=fullflexible,
+  keepspaces=true,showstringspaces=false,language=C,
+  keywordstyle=\color{mOne}\bfseries,commentstyle=\color{black!55}\itshape,
+  aboveskip=6pt,belowskip=6pt,xleftmargin=2pt,xrightmargin=2pt}
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.6em}{}[\vspace{-2pt}\color{black!20}\rule{\textwidth}{0.6pt}]
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small Smart Alarm Clock}\rhead{\small Architecture \& Work Plan}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\tikzset{
+  blk/.style={draw,rounded corners=3pt,thick,align=center,font=\small,inner sep=5pt,minimum height=1cm},
+  mod/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,inner sep=3pt,minimum width=2.3cm,minimum height=0.8cm,fill=white},
+  lnk/.style={-{Stealth[length=6pt]},thick},
+  blnk/.style={{Stealth[length=6pt]}-{Stealth[length=6pt]},thick},
+  lbl/.style={font=\scriptsize,fill=white,inner sep=1.5pt,align=center},
+}
+
+\begin{document}
+
+% ======================= TITLE =======================
+\begin{center}
+{\LARGE\bfseries Smart Alarm Clock}\\[4pt]
+{\large System Architecture, Team Work Breakdown \& Repository Plan}\\[6pt]
+{\small Embedded Systems Final Project \quad$\cdot$\quad 4-member team \quad$\cdot$\quad NUCLEO-F411RE + ESP32-S3 + Cloud}
+\end{center}
+
+\vspace{2pt}
+\noindent\fcolorbox{black!15}{black!3}{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule}{\small
+\textbf{In one paragraph.} The user manages up to four alarms on a web dashboard. Each alarm has a time, a wave
+target (e.g.\ 5) and either rings once or repeats on chosen weekdays. Each setting travels Cloud $\rightarrow$ ESP32-S3 (Wi-Fi bridge) $\rightarrow$ STM32F411RE (NUCLEO-F411RE board) over UART. The STM32 keeps time with a
+DS1302 RTC. When an alarm is due it plays a melody on a KY-006 passive buzzer using hardware-timer PWM, and it
+only stops after the KY-032 IR sensor counts the required number of \emph{valid} hand waves. Holding a hand in front of the sensor does not count. The
+``awake'' status is pushed back to the cloud and shown on the dashboard in real time.}}
+
+\vspace{4pt}
+\textbf{Team legend} (used in every diagram and table):\;
+\MOne{} UI/UX \& Cloud \quad
+\MTwo{} System Architecture \& ESP32 \quad
+\MThree{} Embedded Logic \& Sensors \quad
+\MFour{} Actuator, Hardware \& Repo
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+\clearpage
+
+% ======================= 1. ARCHITECTURE =======================
+\section{System Architecture}
+
+\subsection{Block diagram}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.2cm]
+  % top row
+  \node[blk,draw=mOne,fill=mOne!8,minimum width=3.2cm] (dash) {\textbf{Web Dashboard}\\\scriptsize alarm list (4 slots)\\\scriptsize live status};
+  \node[blk,draw=mOne,fill=mOne!8,minimum width=3.2cm,right=1.7cm of dash] (cloud) {\textbf{Cloud}\\\scriptsize NETPIE (MQTT + Shadow)\\\scriptsize \emph{alt.} Firebase RTDB};
+  \node[blk,draw=mTwo,fill=mTwo!8,minimum width=3.2cm,right=1.7cm of cloud] (esp) {\textbf{ESP32-S3}\\\scriptsize Wi-Fi, NTP, cloud client\\\scriptsize UART bridge};
+
+  \draw[blnk] (dash) -- node[lbl,above=2pt]{HTTPS /\\WebSocket} (cloud);
+  \draw[blnk] (cloud) -- node[lbl,above=2pt]{MQTT\\over Wi-Fi} (esp);
+
+  % STM32 container
+  \node[mod,draw=mFour,below=2.2cm of esp] (link) {\texttt{uart\_link}\\\scriptsize frame parser};
+  \node[mod,draw=mThree,left=0.5cm of link] (alarm) {\texttt{alarm\_manager}\\\scriptsize top-level FSM};
+  \node[mod,draw=mThree,left=0.5cm of alarm] (wave) {\texttt{wave\_detector}\\\scriptsize anti-cheat FSM};
+  \node[mod,draw=mFour,below=0.55cm of wave] (rtc) {\texttt{ds1302}\\\scriptsize RTC driver};
+  \node[mod,draw=mFour,below=0.55cm of alarm] (mel) {\texttt{melody}\\\scriptsize PWM sequencer};
+  \node[mod,draw=mAll,below=0.55cm of link] (main) {\texttt{main} superloop\\\scriptsize \texttt{HAL\_GetTick()}};
+
+  \begin{scope}[on background layer]
+    \node[draw=black!60,thick,rounded corners=4pt,fill=black!3,fit=(link)(alarm)(wave)(rtc)(mel)(main),inner sep=9pt,
+      label={[font=\small\bfseries,anchor=south west]north west:STM32F411RE @ 100\,MHz (NUCLEO-F411RE)}] (stm) {};
+  \end{scope}
+
+  \draw[blnk] (esp) -- node[lbl,right=2pt,pos=0.35]{UART 115200 8N1\\ASCII frames} (link);
+  \draw[lnk] (link) -- (alarm);
+  \draw[lnk] (wave) -- (alarm);
+  \draw[lnk] (alarm) -- (mel);
+  \draw[lnk] (rtc) -- (alarm);
+
+  % peripherals
+  \node[blk,draw=mFour,fill=mFour!8,below=1.3cm of rtc,minimum width=2.6cm] (ds) {\textbf{DS1302}\\\scriptsize RTC + coin cell};
+  \node[blk,draw=mThree,fill=mThree!8,left=0.6cm of ds,minimum width=2.6cm] (ky32) {\textbf{KY-032}\\\scriptsize IR obstacle};
+  \node[blk,draw=mFour,fill=mFour!8,below=1.3cm of mel,minimum width=2.6cm] (ky6) {\textbf{KY-006}\\\scriptsize passive buzzer};
+
+  \draw[blnk] (ds) -- node[lbl,right=1pt]{3-wire\\CE/IO/SCLK} (rtc);
+  \draw[lnk] (ky32) |- node[lbl,pos=0.25,left=1pt]{GPIO\\(active-low)} (wave.west);
+  \draw[lnk] (mel) -- node[lbl,right=1pt]{TIMx\_CH\\PWM} (ky6);
+\end{tikzpicture}
+\caption{System block diagram. Colour = owner (\MOne{} blue, \MTwo{} orange, \MThree{} green, \MFour{} purple, grey = shared).}
+\end{figure}
+
+\subsection{Design decisions}
+\begin{itemize}
+  \item \textbf{STM32 owns all real-time behaviour.} Timekeeping, alarm triggering, the melody and wave counting all
+  run on the STM32. The alarm still fires if Wi-Fi or the cloud is down; the ESP32 is only a bridge.
+  \item \textbf{Bare-metal non-blocking superloop, no RTOS.} Every module exposes \texttt{*\_tick(now\_ms)}.
+  No \texttt{HAL\_Delay()} anywhere outside init, so the melody never blocks wave sampling.
+  \item \textbf{UART (not I\textsuperscript{2}C) between ESP32 and STM32.} It is full duplex, easy to debug with a USB-serial
+  sniffer, and both sides can send at any time without a bus-master role. The DS1302 uses its own 3-wire serial
+  interface (bit-banged GPIO); it is \emph{not} I\textsuperscript{2}C.
+  \item \textbf{Device-shadow pattern on the cloud.} The dashboard writes only \texttt{desired}, the ESP32 writes only
+  \texttt{reported}. The one exception is a finished one-shot alarm: the ESP32 sets its \texttt{desired.armed=false}, so a later resync cannot re-arm it. This maps directly onto NETPIE Shadow and onto two Firebase paths, so the cloud provider
+  can be swapped without touching the dashboard logic.
+  \item \textbf{Dashboard never holds the NETPIE device Token.} Every NETPIE shadow read/write authenticates as the
+  device's own \texttt{ClientID:Token}; there is no separate read-only key. So the dashboard talks to a small backend
+  (\texttt{server/}) that holds the Token and proxies \texttt{/api/shadow} -- see Sec.~2.1.
+  \item \textbf{RTC is the source of truth on the device, NTP is the corrector.} On boot and every hour the ESP32 sends NTP
+  time to the STM32, which writes it into the DS1302. This fixes drift and an empty coin cell.
+  \item \textbf{DS1302 instead of the F411's internal RTC.} The STM32F411RE has its own RTC peripheral, but the
+  course requires the DS1302 as Sensor~1. The DS1302 also keeps time on its own coin cell when the Nucleo is unplugged.
+  The internal RTC is left disabled.
+  \item \textbf{Four alarm slots, saved in the DS1302's RAM.} The DS1302 has 31 bytes of battery-backed RAM. Four slots
+  of 6 bytes each fit in 24 bytes, so alarms survive a power cut even when Wi-Fi is down at boot. When Wi-Fi is up, the cloud copy wins (resync).
+\end{itemize}
+
+\subsection{End-to-end sequence}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=3.2cm,y=-0.62cm,font=\scriptsize]
+  \foreach \x/\n/\c in {0/User/mAll,1/Dashboard/mOne,2/Cloud/mOne,3/ESP32-S3/mTwo,4/STM32/mAll}{
+    \node[draw=\c,fill=\c!10,thick,rounded corners=2pt,minimum width=2.2cm,font=\small\bfseries] (h\x) at (\x,0) {\n};
+    \draw[\c!60,dashed] (\x,0.6) -- (\x,17.2);
+  }
+  \newcommand{\msg}[5][]{\draw[lnk,#1] (#2,#4) -- node[lbl,above=0pt]{#5} (#3,#4);}
+  \msg{0}{1}{1.5}{add 07:00, Mon--Fri, $N{=}5$}
+  \msg{1}{2}{2.5}{write \texttt{desired.alarms.0}}
+  \msg{2}{3}{3.5}{MQTT shadow delta}
+  \msg{3}{4}{4.5}{\texttt{\$ALM,0,070000,5,1F*CS}}
+  \msg[dashed]{4}{3}{5.5}{\texttt{\$ACK,ALM*CS}}
+  \msg{3}{2}{6.5}{\texttt{reported.alarms.0} + \texttt{ARMED}}
+  \msg{2}{1}{7.5}{show ``Armed''}
+  \draw[lnk] (4,8.4) -- ++(0.25,0) |- node[lbl,pos=0.25,right=1pt,align=left]{RTC $=$ alarm\\$\Rightarrow$ RINGING,\\play melody} (4,9.6);
+  \msg{4}{3}{10.6}{\texttt{\$EVT,RINGING,0*CS}}
+  \msg{3}{1}{11.4}{state=RINGING (via cloud)}
+  \msg[densely dotted,mAll]{0}{4}{12.5}{physical hand waves $\times 5$ in front of KY-032}
+  \msg[dashed]{4}{3}{13.5}{\texttt{\$WAV,0,3,5*CS} (progress)}
+  \msg{4}{3}{14.6}{\texttt{\$EVT,DISMISSED,0,42*CS}}
+  \msg{3}{2}{15.6}{\texttt{state=DISMISSED, t=42\,s}}
+  \msg{2}{1}{16.6}{``Awake after 42\,s''}
+\end{tikzpicture}
+\caption{Main flow: set alarm $\rightarrow$ ring $\rightarrow$ wave to dismiss $\rightarrow$ status back on the dashboard.}
+\end{figure}
+
+% ======================= 2. INTERFACES =======================
+\section{Interface Contracts}
+These contracts are fixed in Phase~0 (task T0.1). After that each member can build and test against a mock
+of the other side, which is what makes the four work streams parallel.
+
+\subsection{Cloud data model (owner: \MOne, consumer: \MTwo)}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Section} & \textbf{Field} & \textbf{Type} & \textbf{Meaning} \\
+\midrule
+\texttt{desired} (dashboard writes) & \texttt{alarms.<slot>.time} & \texttt{"HH:MM:SS"} & Alarm time, device local time (UTC+7) \\
+ & \texttt{alarms.<slot>.days} & int 0--127 & Weekday mask, bit0 $=$ Mon \ldots{} bit6 $=$ Sun; 0 $=$ ring once \\
+ & \texttt{alarms.<slot>.wave\_target} & int 1--20 & Valid waves needed to dismiss \\
+ & \texttt{alarms.<slot>.armed} & bool & \texttt{false} disarms the slot; deleting the slot also disarms it \\
+ & \texttt{alarms.<slot>.label} & string & Shown on the dashboard only, never sent to the device \\
+ & \texttt{alarms.<slot>.exists} & bool & Dashboard-only bookkeeping so a deleted slot reads back as empty after a reload, distinct from a disarmed one; the device ignores this field \\
+ & \texttt{test\_ring} / \texttt{test\_waves} & int / int & Changing the nonce rings now with \texttt{test\_waves} waves (demo) \\
+ & \texttt{test\_cancel} & int & Changing the nonce cancels a test ring in progress (a real alarm's own \texttt{armed=false} is used to stop it instead) \\
+\midrule
+\texttt{reported} (ESP32 writes) & \texttt{state} & enum & \texttt{IDLE | ARMED | RINGING | DISMISSED} \\
+ & \texttt{ring\_slot} & int & Ringing slot; $-1$ none, $-2$ test ring \\
+ & \texttt{alarms.<slot>.*} & as above & Echo of \texttt{time}, \texttt{days}, \texttt{wave\_target}, \texttt{armed}, written only after the STM32 \texttt{ACK} \\
+ & \texttt{rtc\_time} & \texttt{"HH:MM:SS"} & Device clock, refreshed by heartbeat \\
+ & \texttt{wave\_count} & int & Progress while ringing \\
+ & \texttt{last\_dismiss.slot} / \texttt{.sec} & int / int & Which slot was dismissed and seconds from ring to dismiss \\
+ & \texttt{last\_skipped.slot} / \texttt{.at} & int / string & Slot that came due while another was ringing \\
+ & \texttt{last\_seen} & epoch & Online indicator on the dashboard \\
+\bottomrule
+\end{tabularx}
+\end{center}
+{\sloppy \texttt{<slot>} is \texttt{"0"}--\texttt{"3"}, the same id as in the UART protocol. A new alarm takes the
+lowest free slot, and the dashboard blocks a fifth alarm. Example: \texttt{desired.alarms.1 = \{time:"07:00:00", days:31, wave\_target:5, armed:true\}}
+(\texttt{days} 31 $=$ Mon--Fri). On NETPIE Shadow this is a nested JSON object; on Firebase it is the path
+\texttt{/device/desired/alarms/1}. \texttt{state}, \texttt{rtc\_time} and \texttt{test\_ring} belong to the whole device and have no slot.\par}
+
+\paragraph{NETPIE connection \& credential security (found during T1.3).} NETPIE 2020's real Shadow API has no native
+\texttt{desired}/\texttt{reported} split -- each device has one flat \texttt{data} JSON object, reachable over MQTT
+(\texttt{mqtt.netpie.io}, topics \texttt{@shadow/data/get} / \texttt{@shadow/data/update}) or REST
+(\texttt{https://api.netpie.io/v2/device/shadow/data}). The \texttt{desired}/\texttt{reported} split above is implemented as a
+convention -- nested keys \texttt{data.desired.*} and \texttt{data.reported.*} -- which NETPIE's arbitrary-JSON \texttt{data}
+field supports without any platform change. The part that matters for security: \emph{every} shadow read or write, MQTT or
+REST, authenticates as \texttt{Device <ClientID>:<Token>}, the device's own full read/write credential -- there is no
+separate read-only or app-level key. That credential must never reach browser JS (anyone opening devtools could read it
+and publish fake shadow updates), so the dashboard does not speak to NETPIE directly. It calls a small local backend
+(\texttt{server/}, Sec.~4.1) that holds the Token and exposes \texttt{GET}/\texttt{PUT /api/shadow}; that backend is the
+only thing that ever sends an \texttt{Authorization: Device ...} header. The dashboard polls \texttt{/api/shadow} every
+few seconds for live updates rather than subscribing to an MQTT delta, since the browser never holds an MQTT session either.
+
+\subsection{UART link protocol (owner: \MTwo, shared C library in \texttt{protocol/})}
+Frame format: \texttt{\$<CMD>[,<arg>]*\,*<XOR>\textbackslash n}. \texttt{<XOR>} is the 2-digit hex XOR of all bytes between \texttt{\$} and
+\texttt{*}. 115200\,baud, 8N1, 3.3\,V logic. The sender retries up to 3 times if no \texttt{ACK} arrives within 200\,ms.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Dir.} & \textbf{CMD} & \textbf{Args} & \textbf{Meaning} \\
+\midrule
+ESP$\rightarrow$STM & \texttt{TIM} & \texttt{YYMMDDhhmmss,w} & Set RTC from NTP; \texttt{w} $=$ weekday 1--7 (Mon $=1$) \\
+ & \texttt{ALM} & \texttt{slot,hhmmss,N,DD} & Arm slot 0--3: wave target $N$, \texttt{DD} $=$ hex weekday mask (\texttt{00} $=$ once). Overwrites the slot \\
+ & \texttt{CAN} & \texttt{slot} \textbar{} \texttt{T} & Disarm the slot; if it is ringing, stop the melody. \texttt{T} cancels a ringing test ring instead (there is no real slot to disarm) \\
+ & \texttt{CLR} & -- & Disarm all slots (used for resync); \texttt{NAK,CLR,BUSY} while ringing \\
+ & \texttt{TST} & \texttt{N} & Ring now with wave target $N$ (demo) \\
+ & \texttt{PNG} & -- & Liveness check \\
+\midrule
+STM$\rightarrow$ESP & \texttt{ACK} / \texttt{NAK} & \texttt{cmd[,err]} & Result of every ESP command; \texttt{err} $\in$ \{\texttt{SLOT}, \texttt{ARG}, \texttt{BUSY}\} \\
+ & \texttt{STA} & \texttt{state,hhmmss,ring\_slot,cnt,N} & Heartbeat every 5\,s; \texttt{ring\_slot} $=$ \texttt{-} none, \texttt{T} test ring \\
+ & \texttt{EVT} & \texttt{RINGING,slot} & A slot started ringing \\
+ &  & \texttt{DISMISSED,slot,sec} & Waves reached $N$ after \texttt{sec} seconds \\
+ &  & \texttt{SKIPPED,slot} & Slot came due while another was ringing \\
+ &  & \texttt{DISARMED,slot} & One-shot slot finished and disarmed itself \\
+ & \texttt{WAV} & \texttt{slot,cnt,N} & Wave-count progress for the ringing slot \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Alarm slot rules.}
+\begin{itemize}
+  \item The device has \texttt{ALARM\_SLOTS = 4} (ids 0--3). Slot $\ge 4$ gets \texttt{NAK,...,SLOT}; a bad time, $N$ or mask gets \texttt{NAK,...,ARG}.
+  \item \texttt{ALM} overwrites its slot and \texttt{CAN} disarms it. Both are idempotent, so a retried frame is harmless. The ESP32 sends one command
+  at a time and waits for \texttt{ACK}, so the order cannot be swapped.
+  \item A slot fires when it is armed, today's bit is set in \texttt{DD} (or \texttt{DD = 00}), and the RTC is within $\pm1$\,s of its time.
+  Each slot fires at most once per day, because the date it last fired is stored with it.
+  \item \textbf{One-shot} (\texttt{DD = 00}): after it rings (dismissed or skipped), the slot disarms itself and the STM32 sends \texttt{EVT,DISARMED,slot}.
+  \item \textbf{Collision}: a slot that comes due while another is ringing does not interrupt it; the STM32 sends \texttt{EVT,SKIPPED,slot}.
+  If two slots are due in the same second, the lower id rings and the other is skipped.
+  \item \texttt{CAN} on the ringing slot stops the melody and ends the ring without a \texttt{DISMISSED} event.
+  \item \texttt{CAN,T} is the only way to stop a ringing \texttt{TST} test ring early -- \texttt{CLR} is blocked while ringing
+  (\texttt{NAK,CLR,BUSY}) and \texttt{CAN} otherwise needs a real slot 0--3, which a test ring doesn't have.
+  \item The slot table is written to DS1302 RAM after every \texttt{ALM}, \texttt{CAN}, \texttt{CLR} and self-disarm, and loaded at boot.
+  \item Device-level messages (\texttt{TIM}, \texttt{CLR}, \texttt{TST}, \texttt{PNG}, \texttt{ACK}/\texttt{NAK}) have no slot. Every message about one
+  alarm (\texttt{ALM}, \texttt{CAN}, \texttt{EVT}, \texttt{WAV}, and \texttt{ring\_slot} in \texttt{STA}) carries one.
+\end{itemize}
+
+\paragraph{Bridge mapping (ESP32, task T2.4).} The STM32 never talks to the cloud; the ESP32 translates in both directions.
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{From} & \textbf{ESP32 action} \\
+\midrule
+\texttt{desired.alarms.<s>} changed, \texttt{armed=true} & send \texttt{\$ALM,<s>,hhmmss,N,DD}; on \texttt{ACK} copy to \texttt{reported.alarms.<s>} \\
+\texttt{armed=false} or slot deleted & send \texttt{\$CAN,<s>}; on \texttt{ACK} set \texttt{reported.alarms.<s>.armed=false} \\
+\texttt{\$NAK,...} & leave \texttt{reported.alarms.<s>} unchanged; the dashboard shows ``not confirmed'' \\
+\texttt{desired.test\_ring} changed & send \texttt{\$TST,<test\_waves>} \\
+\texttt{desired.test\_cancel} changed & send \texttt{\$CAN,T} (only meaningful while a test ring is in progress) \\
+Boot / Wi-Fi reconnect & send \texttt{\$CLR}, then \texttt{\$ALM} for every armed slot in \texttt{desired} (cloud is the source of truth) -- \textbf{except} a one-shot slot (\texttt{days=0}) whose \texttt{time} is already $\le$ the current NTP time: skip its \texttt{\$ALM} and instead correct \texttt{desired.alarms.<s>.armed = false}; if \texttt{NAK,CLR,BUSY}, retry after \texttt{DISMISSED} \\
+\midrule
+\texttt{\$STA,state,hhmmss,rs,cnt,N} & write \texttt{reported.state}, \texttt{rtc\_time}, \texttt{ring\_slot} (\texttt{-}$\to-1$, \texttt{T}$\to-2$), \texttt{wave\_count}, \texttt{last\_seen} \\
+\texttt{\$EVT,RINGING,<s>} & write \texttt{reported.state = RINGING}, \texttt{ring\_slot = <s>} \\
+\texttt{\$WAV,<s>,cnt,N} & write \texttt{reported.wave\_count = cnt} \\
+\texttt{\$EVT,DISMISSED,<s>,sec} & write \texttt{state = DISMISSED}, \texttt{ring\_slot = -1}, \texttt{last\_dismiss = \{<s>, sec\}} \\
+\texttt{\$EVT,SKIPPED,<s>} & write \texttt{reported.last\_skipped = \{<s>, rtc\_time\}} \\
+\texttt{\$EVT,DISARMED,<s>} & set \texttt{reported.alarms.<s>.armed = false} \textbf{and} \texttt{desired.alarms.<s>.armed = false} (the only write to \texttt{desired}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Why the one-shot exception on resync (found while wiring T1.3).} A one-shot alarm disarms itself on the
+STM32 the moment it rings, independent of Wi-Fi -- but the ESP32's write-back of that \texttt{armed=false} to
+\texttt{desired} can fail if the device is offline right when it fires, leaving the cloud's copy stuck at
+\texttt{armed=true}. Without the exception above, the next resync would trust that stale \texttt{true} and send
+\texttt{\$ALM} again, re-arming an alarm that already rang and was dismissed -- it would then fire a second time
+the next day a one-shot slot matches (its day mask is checked as ``always'', see Alarm slot rules). The same
+exception also covers a slot that was armed from the dashboard while the device was offline the whole way
+through its scheduled time: the STM32 never received an \texttt{\$ALM} for it at all, so it never rang, but the
+rule still correctly leaves it disarmed instead of firing a day late. Either way the fix is the same one check,
+entirely on the ESP32, using data it already has (\texttt{desired.alarms.<s>.time/days} and its own NTP clock) --
+no new persisted state, no protocol change.
+
+\subsection{STM32 module APIs}
+Each module has a header-only contract. Owners can write host-side unit tests against these headers before
+the hardware is ready.
+\begin{lstlisting}
+/* ds1302.h  (M4) */
+void ds1302_init(void);
+bool ds1302_get_time(rtc_time_t *t);          /* BCD decode inside, includes weekday */
+bool ds1302_set_time(const rtc_time_t *t);
+bool ds1302_ram_read(uint8_t addr, uint8_t *buf, uint8_t len);        /* 31-byte battery RAM */
+bool ds1302_ram_write(uint8_t addr, const uint8_t *buf, uint8_t len);
+
+/* wave_detector.h  (M3) -- pure logic, no HAL: unit-testable on PC */
+void         wave_init(const wave_cfg_t *cfg);
+wave_event_t wave_update(bool ir_active, uint32_t now_ms);
+             /* -> WAVE_NONE | WAVE_COUNTED | WAVE_CHEAT */
+uint8_t      wave_count(void);
+void         wave_reset(void);
+
+/* melody.h  (M4) */
+void melody_init(TIM_HandleTypeDef *htim, uint32_t channel);
+void melody_play(const note_t *song, size_t len, bool loop);
+void melody_stop(void);
+void melody_tick(uint32_t now_ms);            /* advances notes, non-blocking */
+
+/* alarm_manager.h  (M3) */
+#define ALARM_SLOTS 4
+typedef struct { uint8_t hh, mm, ss, days, waves; bool armed; } alarm_cfg_t;
+bool          alarm_init(void);                        /* loads slots from DS1302 RAM */
+bool          alarm_arm(uint8_t slot, const alarm_cfg_t *cfg);   /* false -> NAK SLOT/ARG */
+bool          alarm_cancel(uint8_t slot);
+bool          alarm_clear_all(void);                   /* false while ringing -> NAK BUSY */
+void          alarm_force_ring(uint8_t waves);         /* TST */
+void          alarm_tick(const rtc_time_t *now, wave_event_t ev, uint32_t now_ms);
+alarm_state_t alarm_state(void);
+int8_t        alarm_ringing_slot(void);                /* -1 none, -2 test */
+
+/* uart_link.h  (M4) -- wraps protocol/link_protocol.[ch] from M2 */
+void uart_link_init(UART_HandleTypeDef *huart);   /* RX via interrupt + ring buffer */
+bool uart_link_poll(link_msg_t *out);
+void uart_link_send(const link_msg_t *msg);
+\end{lstlisting}
+
+\paragraph{Stubs for parallel work.} \texttt{alarm\_manager} only calls the \texttt{ds1302.h} and \texttt{melody.h}
+headers. While M4 is still writing the real drivers, M3 links \texttt{tests/stubs/fake\_rtc.c} (a clock that the test can move
+forward, e.g.\ to 06:59:59 on a Sunday) and \texttt{fake\_melody.c} (it only logs calls). Collision, one-shot and weekday cases can then be
+tested in seconds on a PC. The real drivers replace the stubs in I1.
+
+\subsection{Core algorithms}
+
+\paragraph{Wave detector (anti-cheat FSM).} A wave counts only if the hand stays in front of the sensor for between
+$T_{min}$ and $T_{max}$ and then leaves. Short glitches are ignored. A hand held too long locks the detector until it is removed.
+Optionally, the counter resets if the user stops waving for $T_{idle}$, so the user cannot wave once and go back to sleep.
+
+\begin{center}
+\begin{tikzpicture}[st/.style={draw=mThree,thick,fill=mThree!8,circle,minimum size=1.55cm,align=center,font=\footnotesize\bfseries},
+  tr/.style={lnk,font=\scriptsize},node distance=3.4cm]
+  \node[st] (clr) {CLEAR};
+  \node[st,right=of clr] (pre) {PRESENT};
+  \node[st,right=of pre] (hold) {HOLD\\\scriptsize(cheat)};
+  \node[st,below=1.7cm of pre] (cool) {COOL-\\DOWN};
+  \draw[tr] (clr) to[bend left=18] node[lbl,above]{IR on / $t_0{=}now$} (pre);
+  \draw[tr] (pre) to[bend left=18] node[lbl,below]{IR off, $\Delta t<T_{min}$ (glitch)} (clr);
+  \draw[tr] (pre) -- node[lbl,above]{$\Delta t>T_{max}$} (hold);
+  \draw[tr] (pre) -- node[lbl,right]{IR off, $T_{min}\le\Delta t\le T_{max}$\\\textbf{count++}} (cool);
+  \draw[tr] (cool) -| node[lbl,pos=0.3,below]{after $T_{gap}$} (clr);
+  \draw[tr] (hold) to[out=-90,in=0] node[lbl,right]{IR off for $T_{release}$} (cool.east) ;
+\end{tikzpicture}
+
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+$T_{min}$ & $T_{max}$ & $T_{gap}$ & $T_{release}$ & $T_{idle}$ (optional) \\
+\midrule
+40\,ms & 600\,ms & 150\,ms & 300\,ms & 8\,s $\rightarrow$ reset count \\
+\bottomrule
+\end{tabular}
+\\[2pt]{\footnotesize Starting values; M3 tunes them in T3.3. Leaving HOLD goes through COOLDOWN with no count added.}
+\end{center}
+
+{\sloppy \paragraph{Alarm manager.} The device state is
+\texttt{IDLE} (no slot armed) $\leftrightarrow$ \texttt{ARMED} ($\ge1$ slot armed) $\xrightarrow{\text{a slot is due, or }\texttt{TST}}$
+\texttt{RINGING} $\xrightarrow{\text{count}\ge N}$ \texttt{DISMISSED} $\xrightarrow{\text{event sent}}$ \texttt{ARMED} or \texttt{IDLE}.
+\texttt{CAN} on the ringing slot also leaves \texttt{RINGING}. Every second \texttt{alarm\_tick()} checks the four slots against
+the slot rules in Section~2.2. That takes only a few comparisons, so the superloop stays fast.\par}
+
+\paragraph{Melody (PWM on TIM3).} TIM3 runs from the 100\,MHz APB1 timer clock; PSC $=99$ gives $f_{tick}=1$\,MHz. For a note of frequency $f$:
+$\mathrm{ARR}=f_{tick}/f-1$, $\mathrm{CCR}=(\mathrm{ARR}+1)/2$ (50\,\% duty). A rest sets $\mathrm{CCR}=0$. A song is an array of
+\texttt{\{freq\_hz, dur\_ms\}}. \texttt{melody\_tick()} moves to the next note when \texttt{now} passes the note's end time,
+leaving a 10\,ms silent gap between notes for articulation. TIM3 is 16-bit, so the lowest note is
+$10^6/65536\approx15$\,Hz, far below the C4--C7 range used. With ARR preload enabled, a new note takes effect
+at the next update event, so there are no clicks:
+\begin{lstlisting}
+__HAL_TIM_SET_AUTORELOAD(&htim3, arr);
+__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, (arr + 1) / 2);
+\end{lstlisting}
+
+\paragraph{DS1302 timing at 100\,MHz.} A GPIO write on the F411 takes only tens of nanoseconds, which is faster than the
+DS1302 allows (clock up to 0.5\,MHz at 2\,V, 2\,MHz at 5\,V). The driver waits about 1\,$\mu$s around each SCLK
+edge using the DWT cycle counter. \texttt{HAL\_Delay()} cannot be used here because it only has 1\,ms resolution.
+\begin{lstlisting}
+static inline void delay_us(uint32_t us) {          /* DWT enabled in ds1302_init() */
+  uint32_t start = DWT->CYCCNT, ticks = us * (SystemCoreClock / 1000000U);
+  while ((DWT->CYCCNT - start) < ticks) { }
+}
+\end{lstlisting}
+
+\subsection{Target board: NUCLEO-F411RE}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Item} & \textbf{Value used in this project} \\
+\midrule
+MCU & STM32F411RET6, Arm Cortex-M4F, 512\,KB Flash, 128\,KB SRAM, max 100\,MHz \\
+Clock tree & HSI 16\,MHz $\rightarrow$ PLL ($M{=}16$, $N{=}400$, $P{=}4$) $\rightarrow$ SYSCLK $=$ HCLK $=100$\,MHz; Flash latency 3\,WS \\
+Bus clocks & APB1 $=50$\,MHz (\,/2) $\Rightarrow$ APB1 timer clock $=100$\,MHz; APB2 $=100$\,MHz \\
+On-board debug & ST-LINK/V2-1: SWD flashing, USART2 virtual COM port, USB mass-storage drag-and-drop \texttt{.bin} \\
+On-board I/O used & LD2 user LED (PA5) $=$ alarm status; B1 user button (PC13) $=$ local test ring / cancel \\
+Toolchain & STM32CubeMX $\rightarrow$ CMake project; \texttt{arm-none-eabi-gcc} with \texttt{-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Peripheral allocation.}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X X l@{}}
+\toprule
+\textbf{Peripheral} & \textbf{Config} & \textbf{Purpose} & \textbf{Owner} \\
+\midrule
+TIM3 CH1 & PWM mode 1, PSC $=99$ (1\,MHz tick), ARR preload on & Melody tone on KY-006 & \MFour \\
+USART1 & 115200 8N1, RX interrupt + ring buffer & Link to ESP32-S3 & \MTwo \\
+USART2 & 115200 8N1, TX only & \texttt{printf} debug log via ST-LINK VCP & \MAll \\
+GPIO PC0--PC2 & Push-pull out; PC1 switched to input for reads & DS1302 3-wire bit-bang & \MFour \\
+GPIO PB0 & Input, pull-up, sampled every loop & KY-032 wave input & \MThree \\
+DWT \texttt{CYCCNT} & Enabled at boot (100 cycles $=1\,\mu$s) & $\mu$s delays for DS1302 timing & \MFour \\
+SysTick & 1\,ms (HAL default) & \texttt{HAL\_GetTick()} time base for all \texttt{*\_tick()} & \MAll \\
+GPIO PA5 / PC13 & Out / EXTI15\_10 falling edge & LD2 status, B1 test ring & \MThree \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Pin map (NUCLEO-F411RE)}
+\begin{center}\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}l l l l X@{}}
+\toprule
+\textbf{Signal} & \textbf{MCU pin} & \textbf{Header} & \textbf{Module pin} & \textbf{Note} \\
+\midrule
+Buzzer PWM & PA6 (TIM3\_CH1) & D12 & KY-006 S & Needs a frequency, not DC \\
+IR input & PB0 & A3 & KY-032 OUT & Active-low; EN jumper fitted \\
+RTC CE & PC0 & A5 & DS1302 RST & High during transfer \\
+RTC IO & PC1 & A4 & DS1302 DAT & Bidirectional \\
+RTC SCLK & PC2 & CN7-35 & DS1302 CLK & Latched on rising edge \\
+UART TX & PA9 (USART1) & D8 & ESP32-S3 GPIO18 & To ESP32 RX \\
+UART RX & PA10 (USART1) & D2 & ESP32-S3 GPIO17 & From ESP32 TX \\
+Debug & PA2/PA3 (USART2) & D1/D0 & ST-LINK VCP & Keep D0/D1 unused \\
+Status LED & PA5 & D13 (LD2) & -- & Blinks while RINGING \\
+Test button & PC13 & B1 & -- & Press: ring; hold: cancel \\
+3.3\,V / GND & -- & CN6 & All modules & Common GND with ESP32-S3 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Power KY-006, KY-032 and DS1302 from the Nucleo 3V3 pin, so every signal stays at 3.3\,V and no level shifting is
+needed. Power the ESP32-S3 from its own USB cable and connect its GND to the Nucleo GND. Do not use the 5V pin for the
+modules. Arduino header D0/D1 are tied to the ST-LINK VCP by default, so they are kept free.
+
+% ======================= 3. WORK BREAKDOWN =======================
+\clearpage
+\section{Team Roles and Work Breakdown}
+
+\subsection{Ownership summary}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Member} & \textbf{Owns} & \textbf{Main deliverables} \\
+\midrule
+\MOne{} UI/UX \& Cloud & Dashboard, cloud project, cloud data model, repo + CI skeleton & Alarm-list dashboard; cloud credentials; shadow schema doc; CI workflows \\
+\MTwo{} System Arch.\ \& ESP32 & ESP32 firmware, UART protocol library, NTP$\rightarrow$RTC handler, architecture doc & Bridge with per-slot sync and resync; \texttt{protocol/} library + tests \\
+\MThree{} Logic \& Sensor & KY-032 wave FSM, multi-slot alarm manager (pure C, host-tested with stubs) & Tuned anti-cheat detector; alarm manager with unit tests \\
+\MFour{} Actuator \& Mgmt & PWM melody, DS1302 driver (time + RAM), \texttt{uart\_link}, \texttt{.ioc}, final assembly, releases & Melody module + songs; RTC driver; integrated board; releases \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Sub-tasks}
+Estimates are in working days for one person.
+{\small
+\begin{longtable}{@{}p{1.0cm} p{6.6cm} c c p{3.4cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Task} & \textbf{Owner} & \textbf{Days} & \textbf{Depends on} \\
+\midrule\endhead
+\multicolumn{5}{@{}l}{\textit{Phase 0 -- Foundations (everyone, blocks all other tasks)}}\\
+T0.1 & Agree UART protocol + cloud schema + module headers (Sec.~2) and freeze them & \MTwo{} + \MAll & 2 & -- \\
+T0.2 & Create repo, folder skeleton, branch rules, CI skeleton & \MOne & 2 & -- \\
+T0.3 & F411RE CubeMX \texttt{.ioc}: 100\,MHz clock, TIM3, USART1/2, GPIO; pin map, BOM & \MFour{} + \MThree & 2 & -- \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{\textcolor{mOne}{M1 -- Cloud \& Dashboard}}}\\
+T1.1 & Cloud project: device, credentials, shadow / RTDB rules & \MOne & 1 & T0.1 \\
+T1.2 & Dashboard UI: alarm list (add, edit, delete, enable; weekday chips; max 4), status card, test ring (mock data) & \MOne & 4 & T0.1 \\
+T1.3 & Connect dashboard to cloud: per-slot \texttt{desired.alarms} writes, subscribe \texttt{reported}, show confirmed / not confirmed & \MOne & 3 & T1.1, T1.2 \\
+T1.4 & Cloud $\leftrightarrow$ ESP32 end-to-end test (M2 supports) & \MOne & 1 & T1.3, T2.4 \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{\textcolor{mTwo}{M2 -- ESP32 \& Link}}}\\
+T2.1 & ESP32 Wi-Fi manager (reconnect) + NTP & \MTwo & 1 & T0.2 \\
+T2.2 & \texttt{protocol/} library: framing, checksum, ACK/retry, host tests & \MTwo & 2 & T0.1 \\
+T2.3 & Cloud client on ESP32 (MQTT / Firebase SDK) & \MTwo & 2 & T1.1, T2.1 \\
+T2.4 & Bridge: per-slot diff $\rightarrow$ \texttt{ALM}/\texttt{CAN}; \texttt{CLR} + resync on boot/reconnect; one-shot write-back; heartbeat & \MTwo & 3 & T2.2, T2.3 \\
+T2.5 & \texttt{TIM} handler on STM32: NTP time + weekday $\rightarrow$ \texttt{ds1302\_set\_time()} & \MTwo & 1 & T4.2, T4.4 \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{\textcolor{mThree}{M3 -- Logic \& Sensors}}}\\
+T3.1 & KY-032 wiring + input + wave FSM (pure C) & \MThree & 2 & T0.3 \\
+T3.2 & Alarm manager: 4 slots, weekday mask, once-per-day firing, \texttt{SKIPPED}/\texttt{DISARMED}, save slots via DS1302 RAM API; LD2 + B1. Built against \texttt{fake\_rtc} / \texttt{fake\_melody} & \MThree & 3 & T3.1, T0.1 (headers) \\
+T3.3 & Unit tests (wave FSM + slot rules with \texttt{fake\_rtc}) and threshold tuning on M3's breadboard & \MThree & 2 & T3.1, T3.2 \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{\textcolor{mFour}{M4 -- Actuator, Hardware \& Repo}}}\\
+T4.1 & Buzzer wiring + TIM3 PWM tone generation (PSC/ARR/CCR, note table) & \MFour & 2 & T0.3 \\
+T4.2 & DS1302 wiring + driver: 3-wire bit-bang, DWT $\mu$s delay, BCD, weekday, 31-byte RAM & \MFour & 2 & T0.3 \\
+T4.3 & Non-blocking melody sequencer + alarm song & \MFour & 2 & T4.1 \\
+T4.4 & \texttt{uart\_link} on STM32: IRQ RX, ring buffer, dispatch to alarm manager & \MFour & 1 & T2.2, T0.2 \\
+T4.5 & Final merge, release tag \texttt{v1.0}, demo build frozen & \MFour & 1 & I3 \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Integration (owner leads, everyone joins)}}\\
+I1 & Move all modules onto one board, swap stubs for real drivers; standalone test: two slots, weekday repeat, ring $\rightarrow$ wave dismiss, alarms kept after power cycle (tag \texttt{v0.1}) & \MFour{} (+\MThree) & 2 & T3.2, T3.3, T4.2, T4.3 \\
+I2 & Full E2E incl.\ collision, cancel while ringing, one-shot disarm, reconnect resync (tag \texttt{v0.2}) & \MTwo{} + \MAll & 3 & I1, T1.4, T2.5 \\
+I3 & Demo rehearsal, fix issues & \MAll & 1 & I2 \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{Dependency graph}
+Phase~0 (T0.1--T0.3) gates every task, so its arrows are not drawn. A dashed arrow means ``same person, done in this order''.
+\textcolor{crit}{\textbf{Red}} marks the critical path: Phase~0 $\rightarrow$ T4.1 $\rightarrow$ T4.2 $\rightarrow$ T4.3 $\rightarrow$ T4.4 $\rightarrow$ I1 $\rightarrow$ I2 $\rightarrow$ I3 $\rightarrow$ T4.5
+(16 days). The path now runs through M4's driver work, which is easier to estimate. M3's riskier wave tuning finishes before I1 starts, and can
+continue during I1's board-assembly half if needed. If the schedule slips, cut weekday repeat first (the weekday chips in T1.2 and the \texttt{DD} check in T3.2).
+T3.2 has no arrow from the drivers, because it is built against stubs.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=2.04cm,y=1cm,
+  t/.style={draw=#1,fill=#1!10,thick,rounded corners=2pt,font=\scriptsize,align=center,minimum width=1.8cm,text width=1.7cm,minimum height=0.7cm,inner sep=2pt},
+  e/.style={-{Stealth[length=4.5pt]},black!55,semithick},
+  c/.style={-{Stealth[length=5pt]},crit,very thick}]
+  \foreach \y/\c/\n in {0/mOne/M1,-1.7/mTwo/M2,-3.4/mThree/M3,-5.1/mFour/M4}{
+    \fill[\c!4] (-0.62,\y+0.85) rectangle (7.52,\y-0.85);
+    \node[font=\footnotesize\bfseries,text=\c,rotate=90] at (-0.54,\y) {\n};
+  }
+  \fill[mAll!10] (-0.46,0.85) rectangle (0.46,-5.95);
+  \node[font=\scriptsize\bfseries,text=mAll] at (0,1.1) {Phase 0};
+  \node[t=mAll] (t02) at (0,0) {T0.2 repo + CI};
+  \node[t=mAll] (t01) at (0,-1.7) {T0.1 protocol + schema};
+  \node[t=mAll] (t03) at (0,-5.1) {T0.3 .ioc + pin map};
+  \node[t=mOne] (t11) at (1,0) {T1.1 cloud setup};
+  \node[t=mOne] (t12) at (2,0) {T1.2 alarm-list UI};
+  \node[t=mOne] (t13) at (4,0) {T1.3 dash$\leftrightarrow$cloud};
+  \node[t=mOne] (t14) at (5,0) {T1.4 cloud$\leftrightarrow$ESP};
+  \node[t=mTwo] (t21) at (1,-1.7) {T2.1 Wi-Fi + NTP};
+  \node[t=mTwo] (t24) at (2,-1.7) {T2.2 protocol lib};
+  \node[t=mTwo] (t22) at (3,-1.7) {T2.3 cloud client};
+  \node[t=mTwo] (t23) at (4,-1.7) {T2.4 bridge + resync};
+  \node[t=mTwo] (t26) at (5,-1.7) {T2.5 NTP$\rightarrow$RTC};
+  \node[t=mThree] (t33) at (1,-3.4) {T3.1 wave FSM};
+  \node[t=mThree] (t35) at (2,-3.4) {T3.2 4-slot alarm (stubs)};
+  \node[t=mThree] (t34) at (4,-3.4) {T3.3 tests + tune};
+  \node[t=mFour] (t41) at (1,-5.1) {T4.1 PWM tones};
+  \node[t=mFour] (t43) at (2,-5.1) {T4.2 DS1302 + RAM};
+  \node[t=mFour] (t42) at (3,-5.1) {T4.3 melody seq.};
+  \node[t=mFour] (t45) at (4,-5.1) {T4.4 uart\_link};
+  \node[t=mAll] (i1) at (5,-5.1) {I1 standalone \texttt{v0.1}};
+  \node[t=mAll] (i2) at (6,-2.55) {I2 full E2E \texttt{v0.2}};
+  \node[t=mAll] (i3) at (7,-1.2) {I3 rehearsal};
+  \node[t=mFour] (t44) at (7,-3.9) {T4.5 release \texttt{v1.0}};
+  % M1
+  \draw[e] (t11.north) to[bend left=16] (t13.north);
+  \draw[e,dashed] (t11) -- (t12);
+  \draw[e] (t12) -- (t13); \draw[e] (t13) -- (t14);
+  \draw[e] (t11.south east) -- (t22.north west);
+  \draw[e] (t23) -- (t14);
+  % M2
+  \draw[e] (t21.south) to[bend right=16] (t22.south);
+  \draw[e] (t24.north) to[bend left=16] (t23.north);
+  \draw[e] (t22) -- (t23);
+  \draw[e] (t24.south) |- (3,-2.55) -- (3,-4.6) -| (t45.north);
+  \draw[e] (t43.north) |- (4.5,-4.38) |- (5,-2.55) -- (t26.south);
+  % M3
+  \draw[e] (t33) -- (t35);
+  \draw[e] (t35) -- (t34);
+  \draw[e] (t34) -- (i1);
+  % M4
+  \draw[e] (t41.south) to[bend right=16] (t42.south);
+  \draw[e] (t14) -- (i2); \draw[e] (t26) -- (i2);
+  % critical path
+  \draw[c,dashed] (t41) -- (t43); \draw[c,dashed] (t43) -- (t42);
+  \draw[c,dashed] (t42) -- (t45); \draw[c,dashed] (t45) -- (i1);
+  \draw[c] (i1) -- (i2); \draw[c] (i2) -- (i3); \draw[c] (i3) -- (t44);
+\end{tikzpicture}
+\caption{Task dependency graph by owner lane. Solid arrow = ``must finish before''; dashed = same owner, sequential.}
+\end{figure}
+
+% ======================= 4. REPOSITORY =======================
+\needspace{12\baselineskip}
+\section{Repository Layout}
+
+\subsection{Recommendation: a single monorepo}
+Use \textbf{one GitHub repository} with a folder per component instead of separate repos. The UART protocol header is
+compiled into \emph{both} firmwares, so keeping it in one place means the two sides can never fall out of sync. One tag
+(\texttt{v0.1}, \texttt{v0.2}, \texttt{v1.0}) also captures a consistent state of every part for the demo.
+
+\begin{center}
+\begin{forest}
+  for tree={
+    font=\ttfamily\footnotesize, grow'=0, child anchor=west, parent anchor=south,
+    anchor=west, calign=first, inner sep=1pt, l sep=6pt, s sep=0.5pt,
+    edge path={\noexpand\path[draw,black!45,\forestoption{edge}]
+      (!u.south west) +(6pt,0) |- (.child anchor)\forestoption{edge label};},
+    before typesetting nodes={if n=1{insert before={[,phantom]}}{}},
+    fit=band, before computing xy={l=13pt},
+  }
+[{smart-alarm/}
+  [{README.md \textcolor{black!50}{\rmfamily\itshape -- setup, wiring photo, how to run demo}}]
+  [{.github/}
+    [{CODEOWNERS \textcolor{black!50}{\rmfamily\itshape -- auto-assign reviewers per folder}}]
+    [{workflows/ \textcolor{black!50}{\rmfamily\itshape -- stm32.yml, esp32.yml, dashboard.yml, protocol.yml}}]
+  ]
+  [{docs/ \textcolor{mTwo}{\rmfamily\itshape M2}}
+    [{architecture.md, protocol.md, cloud-schema.md, demo-script.md}]
+  ]
+  [{protocol/ \textcolor{mTwo}{\rmfamily\itshape M2 -- shared by both firmwares}}
+    [{link\_protocol.h / link\_protocol.c \textcolor{black!50}{\rmfamily\itshape -- encode, decode, checksum}}]
+    [{test/test\_link\_protocol.c \textcolor{black!50}{\rmfamily\itshape -- runs on PC in CI}}]
+  ]
+  [{firmware-stm32/ \textcolor{mThree}{\rmfamily\itshape M3} \textcolor{mFour}{\rmfamily\itshape M4} \textcolor{mTwo}{\rmfamily\itshape M2}}
+    [{smart\_alarm\_f411re.ioc, CMakeLists.txt \textcolor{black!50}{\rmfamily\itshape -- CubeMX config, owned by M4}}]
+    [{Core/Src/main.c \textcolor{black!50}{\rmfamily\itshape -- superloop only, no logic}}]
+    [{Drivers/CMSIS, Drivers/STM32F4xx\_HAL\_Driver \textcolor{black!50}{\rmfamily\itshape -- generated, do not edit}}]
+    [{STM32F411RETX\_FLASH.ld, startup\_stm32f411retx.s}]
+    [{App/}
+      [{alarm\_manager.[ch], wave\_detector.[ch] \textcolor{mThree}{\rmfamily\itshape M3}}]
+      [{melody.[ch], notes.h, songs.h \textcolor{mFour}{\rmfamily\itshape M4}}]
+      [{uart\_link.[ch] \textcolor{mFour}{\rmfamily\itshape M4}}]
+    ]
+    [{Drivers/ds1302/ds1302.[ch] \textcolor{mFour}{\rmfamily\itshape M4}}]
+    [{tests/ \textcolor{mThree}{\rmfamily\itshape M3} \textcolor{black!50}{\rmfamily\itshape -- host unit tests: wave\_detector, alarm\_manager}}
+      [{stubs/fake\_rtc.c, stubs/fake\_melody.c \textcolor{black!50}{\rmfamily\itshape -- let T3.2 run before the real drivers exist}}]
+    ]
+  ]
+  [{firmware-esp32/ \textcolor{mTwo}{\rmfamily\itshape M2}}
+    [{platformio.ini}]
+    [{src/ main.cpp, wifi\_mgr.cpp, cloud\_client.cpp, bridge.cpp}]
+    [{include/config.example.h \textcolor{black!50}{\rmfamily\itshape -- real config.h is git-ignored}}]
+    [{lib/link\_protocol $\rightarrow$ ../../protocol \textcolor{black!50}{\rmfamily\itshape -- symlink / lib\_extra\_dirs}}]
+  ]
+  [{dashboard/ \textcolor{mOne}{\rmfamily\itshape M1}}
+    [{index.html, src/app.js, src/cloud.js, src/style.css \textcolor{black!50}{\rmfamily\itshape -- no secrets, calls server/ only}}]
+  ]
+  [{server/ \textcolor{mOne}{\rmfamily\itshape M1 -- holds the NETPIE Token; also serves dashboard/}}
+    [{server.js, server.test.js}]
+    [{.env.example \textcolor{black!50}{\rmfamily\itshape -- NETPIE\_CLIENT\_ID / NETPIE\_TOKEN, never commit .env}}]
+  ]
+  [{hardware/ \textcolor{mFour}{\rmfamily\itshape M4}}
+    [{schematic.pdf, pinmap.md, BOM.csv, photos/}]
+  ]
+  [{.gitignore \textcolor{black!50}{\rmfamily\itshape -- Debug/, build/, .pio/, config.h, .env}}]
+]
+\end{forest}
+\end{center}
+
+\subsection{Ownership and review rules}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{8.2cm} l X@{}}
+\toprule
+\textbf{Path} & \textbf{Owner} & \textbf{Required reviewer (CODEOWNERS)} \\
+\midrule
+\texttt{dashboard/}, \texttt{server/} & \MOne & \MTwo{} (checks cloud schema \& credential handling) \\
+\texttt{firmware-esp32/}, \texttt{protocol/}, \texttt{docs/} & \MTwo & \MOne{} for cloud parts, \MFour{} for protocol \\
+\texttt{firmware-stm32/App/\{alarm,wave\}*}, \texttt{tests/} & \MThree & \MFour \\
+\texttt{firmware-stm32/App/\{melody,uart\_link\}*}, \texttt{Drivers/ds1302/}, \texttt{*.ioc}, \texttt{hardware/} & \MFour & \MThree \\
+\texttt{.github/}, root files & \MOne & \MFour \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Git workflow}
+\begin{itemize}
+  \item \textbf{Branches:} \texttt{main} is protected: changes go in by pull request only, with 1 approval and green CI. Feature branches use the form
+  \texttt{<area>/<topic>}, e.g.\ \texttt{stm32/wave-fsm}, \texttt{esp32/mqtt-client}, \texttt{dash/status-card}.
+  \item \textbf{Commits:} use conventional commits with a scope, for example
+  \texttt{feat(melody):\ non-blocking player} or \texttt{fix(protocol):\ checksum bug}.
+  \item \textbf{One owner for the \texttt{.ioc} file.} CubeMX regenerates code, so only M4 edits it. Others request
+  pin or peripheral changes in an issue. User code stays inside \texttt{USER CODE BEGIN/END} blocks or in \texttt{App/}.
+  \item \textbf{Protocol changes} need a PR touching \texttt{protocol/} + \texttt{docs/protocol.md}, approved by both M2 and M3.
+  \item \textbf{CI jobs:} \texttt{arm-none-eabi-gcc} (Cortex-M4F, hard-float) build of the F411RE project; \texttt{pio run} for the ESP32; host
+  \texttt{gcc} unit tests for \texttt{protocol/} and \texttt{wave\_detector}; HTML/JS lint for the dashboard. Each job only runs when its folder changes
+  (\texttt{paths:} filter).
+  \item \textbf{Releases:} \texttt{v0.1} standalone STM32 alarm, \texttt{v0.2} full E2E, \texttt{v1.0} frozen demo build. Attach the
+  \texttt{.elf}/\texttt{.bin} files to the GitHub release. To reflash the demo board, drag the \texttt{.bin} onto the \texttt{NOD\_F411RE} USB drive; no IDE is needed.
+\end{itemize}
+
+
+\end{document}
