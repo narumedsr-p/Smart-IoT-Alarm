@@ -1,0 +1,6 @@
+.git
+dashboard-mock/
+*.pdf
+*.tex
+server/.env
+node_modules

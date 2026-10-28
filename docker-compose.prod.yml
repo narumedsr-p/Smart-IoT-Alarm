@@ -1,0 +1,15 @@
+services:
+  dashboard:
+    build: .
+    env_file:
+      - server/.env
+    restart: unless-stopped
+    networks:
+      default: {}
+      edge:
+        aliases:
+          - alarm-frontend
+
+networks:
+  edge:
+    external: true
