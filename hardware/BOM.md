@@ -6,7 +6,7 @@ Everything needed to build one unit. Wiring (which pin to which pin) is in
 | # | Part | Qty | Notes |
 |--:|---|:--:|---|
 | 1 | NUCLEO-F411RE dev board | 1 | STM32F411RE; on-board ST-LINK (USB flashing + VCP), LD2, B1 |
-| 2 | YD-ESP32-23 (ESP32-WROOM-32) | 1 | Wi-Fi bridge; any ESP32-WROOM-32 dev board works |
+| 2 | YD-ESP32-S3 (ESP32-S3) | 1 | Wi-Fi bridge; any ESP32-S3 dev board works |
 | 3 | DS1302 RTC module | 1 | real-time clock; keeps time on battery when powered off |
 | 4 | CR2032 coin cell | 1 | battery for the DS1302 |
 | 5 | HC-SR04 ultrasonic sensor | 1 | hand-wave input (distance); **5 V part** |
