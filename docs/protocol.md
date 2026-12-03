@@ -47,7 +47,9 @@ credential (`Device <ClientID>:<Token>`), so it must never reach browser JS —
 that's why `server/server.js` proxies it instead of the dashboard calling
 NETPIE directly.
 
-## UART link (ESP32 ↔ STM32, shared library in `protocol/` — not yet written)
+## UART link (ESP32 ↔ STM32, shared library in `protocol/link_protocol.[ch]`)
+
+Physical wiring (crossover TX↔RX, pins, power): see `docs/wiring.md`.
 
 Frame: `$<CMD>[,<arg>]**<XOR>\n`. `<XOR>` is the 2-digit hex XOR of all bytes
 between `$` and `*`. 115200 baud, 8N1, 3.3V logic. Sender retries up to 3

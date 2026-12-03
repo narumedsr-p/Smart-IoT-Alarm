@@ -4,3 +4,17 @@ Debug/
 Release/
 .pio/
 config.h
+
+# ESP32 Wi-Fi/NETPIE credentials
+firmware-esp32/**/secrets.h
+
+# editor
+.vscode/
+
+# LaTeX build intermediates
+*.aux
+*.fdb_latexmk
+*.fls
+*.out
+*.toc
+smart_alarm_design.log
