@@ -6,7 +6,7 @@ and wiring) and the firmware pin assignments (`firmware-stm32/App/*.c`,
 `firmware-esp32/smart_alarm_esp32.ino`); if they disagree, those win and this
 file is stale.
 
-Boards: **NUCLEO-F411RE** (STM32F411RE) + **YD-ESP32-23** (ESP32-WROOM-32).
+Boards: **NUCLEO-F411RE** (STM32F411RE) + **YD-ESP32-S3** (ESP32-S3).
 STM32, DS1302 and the buzzer are 3.3 V and connect directly. **The HC-SR04 is a
 5 V part** — power its VCC from 5 V, and drop its Echo line (5 V) to 3.3 V with a
 resistor divider before PA8, or the pin can be damaged.

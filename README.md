@@ -33,7 +33,7 @@ node server/simulate-esp32.js               # fake device (until real HW)
 
 cp firmware-esp32/smart_alarm_esp32/secrets.h.example \
    firmware-esp32/smart_alarm_esp32/secrets.h     # fill Wi-Fi + NETPIE
-./firmware-esp32/build.sh [/dev/tty.usbserial-XXXX]   # compile [+ upload]
+./firmware-esp32/build.sh [/dev/cu.usbmodem1101]      # compile [+ upload]
 ```
 
 Credentials: copy `server/.env.example` → `server/.env` (NETPIE id/token) for the
@@ -55,6 +55,6 @@ hardware/         BOM.md
 
 ## Hardware
 
-Two boards (NUCLEO-F411RE + YD-ESP32-23), all 3.3 V **except the HC-SR04** (5 V,
+Two boards (NUCLEO-F411RE + YD-ESP32-S3), all 3.3 V **except the HC-SR04** (5 V,
 Echo needs a divider to 3.3 V). Per-wire table: [`docs/wiring.md`](docs/wiring.md).
 Parts: [`hardware/BOM.md`](hardware/BOM.md).

@@ -14,7 +14,7 @@ extern "C" {
 #include "link_protocol.h"
 }
 
-// STM32 is on USART1 @115200. ESP32: TX=GPIO17 -> STM RX(PA10), RX=GPIO18 <- STM TX(PA9).
+// STM32 is on USART1 @115200. ESP32-S3: TX=GPIO17 -> STM RX(PA10), RX=GPIO18 <- STM TX(PA9).
 static const int UART_TX = 17, UART_RX = 18;
 static const char *SHADOW_URL = "https://api.netpie.io/v2/device/shadow/data";
 static const uint32_t POLL_MS = 2000;

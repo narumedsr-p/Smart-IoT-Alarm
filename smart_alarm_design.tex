@@ -62,7 +62,7 @@
 \begin{center}
 {\LARGE\bfseries Smart Alarm Clock}\\[4pt]
 {\large System Architecture, Team Work Breakdown \& Repository Plan}\\[6pt]
-{\small Embedded Systems Final Project \quad$\cdot$\quad 4-member team \quad$\cdot$\quad NUCLEO-F411RE + ESP32 + Cloud}
+{\small Embedded Systems Final Project \quad$\cdot$\quad 4-member team \quad$\cdot$\quad NUCLEO-F411RE + ESP32-S3 + Cloud}
 \end{center}
 
 \vspace{2pt}
@@ -95,7 +95,7 @@ only stops after the HC-SR04 ultrasonic sensor counts the required number of \em
   % top row
   \node[blk,draw=mOne,fill=mOne!8,minimum width=3.2cm] (dash) {\textbf{Web Dashboard}\\\scriptsize alarm list (4 slots)\\\scriptsize live status};
   \node[blk,draw=mOne,fill=mOne!8,minimum width=3.2cm,right=1.7cm of dash] (cloud) {\textbf{Cloud}\\\scriptsize NETPIE (MQTT + Shadow)\\\scriptsize \emph{alt.} Firebase RTDB};
-  \node[blk,draw=mTwo,fill=mTwo!8,minimum width=3.2cm,right=1.7cm of cloud] (esp) {\textbf{ESP32}\\\scriptsize Wi-Fi, NTP, cloud client\\\scriptsize UART bridge};
+  \node[blk,draw=mTwo,fill=mTwo!8,minimum width=3.2cm,right=1.7cm of cloud] (esp) {\textbf{ESP32-S3}\\\scriptsize Wi-Fi, NTP, cloud client\\\scriptsize UART bridge};
 
   \draw[blnk] (dash) -- node[lbl,above=2pt]{HTTPS /\\WebSocket} (cloud);
   \draw[blnk] (cloud) -- node[lbl,above=2pt]{MQTT\\over Wi-Fi} (esp);
