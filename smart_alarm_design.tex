@@ -62,15 +62,15 @@
 \begin{center}
 {\LARGE\bfseries Smart Alarm Clock}\\[4pt]
 {\large System Architecture, Team Work Breakdown \& Repository Plan}\\[6pt]
-{\small Embedded Systems Final Project \quad$\cdot$\quad 4-member team \quad$\cdot$\quad NUCLEO-F411RE + ESP32-S3 + Cloud}
+{\small Embedded Systems Final Project \quad$\cdot$\quad 4-member team \quad$\cdot$\quad NUCLEO-F411RE + ESP32 + Cloud}
 \end{center}
 
 \vspace{2pt}
 \noindent\fcolorbox{black!15}{black!3}{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule}{\small
 \textbf{In one paragraph.} The user manages up to four alarms on a web dashboard. Each alarm has a time, a wave
-target (e.g.\ 5) and either rings once or repeats on chosen weekdays. Each setting travels Cloud $\rightarrow$ ESP32-S3 (Wi-Fi bridge) $\rightarrow$ STM32F411RE (NUCLEO-F411RE board) over UART. The STM32 keeps time with a
+target (e.g.\ 5) and either rings once or repeats on chosen weekdays. Each setting travels Cloud $\rightarrow$ ESP32 (Wi-Fi bridge) $\rightarrow$ STM32F411RE (NUCLEO-F411RE board) over UART. The STM32 keeps time with a
 DS1302 RTC. When an alarm is due it plays a melody on a KY-006 passive buzzer using hardware-timer PWM, and it
-only stops after the KY-032 IR sensor counts the required number of \emph{valid} hand waves. Holding a hand in front of the sensor does not count. The
+only stops after the HC-SR04 ultrasonic sensor counts the required number of \emph{valid} hand waves. Holding a hand in front of the sensor does not count. The
 ``awake'' status is pushed back to the cloud and shown on the dashboard in real time.}}
 
 \vspace{4pt}
@@ -95,7 +95,7 @@ only stops after the KY-032 IR sensor counts the required number of \emph{valid}
   % top row
   \node[blk,draw=mOne,fill=mOne!8,minimum width=3.2cm] (dash) {\textbf{Web Dashboard}\\\scriptsize alarm list (4 slots)\\\scriptsize live status};
   \node[blk,draw=mOne,fill=mOne!8,minimum width=3.2cm,right=1.7cm of dash] (cloud) {\textbf{Cloud}\\\scriptsize NETPIE (MQTT + Shadow)\\\scriptsize \emph{alt.} Firebase RTDB};
-  \node[blk,draw=mTwo,fill=mTwo!8,minimum width=3.2cm,right=1.7cm of cloud] (esp) {\textbf{ESP32-S3}\\\scriptsize Wi-Fi, NTP, cloud client\\\scriptsize UART bridge};
+  \node[blk,draw=mTwo,fill=mTwo!8,minimum width=3.2cm,right=1.7cm of cloud] (esp) {\textbf{ESP32}\\\scriptsize Wi-Fi, NTP, cloud client\\\scriptsize UART bridge};
 
   \draw[blnk] (dash) -- node[lbl,above=2pt]{HTTPS /\\WebSocket} (cloud);
   \draw[blnk] (cloud) -- node[lbl,above=2pt]{MQTT\\over Wi-Fi} (esp);
@@ -121,11 +121,11 @@ only stops after the KY-032 IR sensor counts the required number of \emph{valid}
 
   % peripherals
   \node[blk,draw=mFour,fill=mFour!8,below=1.3cm of rtc,minimum width=2.6cm] (ds) {\textbf{DS1302}\\\scriptsize RTC + coin cell};
-  \node[blk,draw=mThree,fill=mThree!8,left=0.6cm of ds,minimum width=2.6cm] (ky32) {\textbf{KY-032}\\\scriptsize IR obstacle};
+  \node[blk,draw=mThree,fill=mThree!8,left=0.6cm of ds,minimum width=2.6cm] (ky32) {\textbf{HC-SR04}\\\scriptsize distance sensor};
   \node[blk,draw=mFour,fill=mFour!8,below=1.3cm of mel,minimum width=2.6cm] (ky6) {\textbf{KY-006}\\\scriptsize passive buzzer};
 
   \draw[blnk] (ds) -- node[lbl,right=1pt]{3-wire\\CE/IO/SCLK} (rtc);
-  \draw[lnk] (ky32) |- node[lbl,pos=0.25,left=1pt]{GPIO\\(active-low)} (wave.west);
+  \draw[lnk] (ky32) |- node[lbl,pos=0.25,left=1pt]{Trig/Echo\\(distance)} (wave.west);
   \draw[lnk] (mel) -- node[lbl,right=1pt]{TIMx\_CH\\PWM} (ky6);
 \end{tikzpicture}
 \caption{System block diagram. Colour = owner (\MOne{} blue, \MTwo{} orange, \MThree{} green, \MFour{} purple, grey = shared).}
@@ -160,7 +160,7 @@ only stops after the KY-032 IR sensor counts the required number of \emph{valid}
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[x=3.2cm,y=-0.62cm,font=\scriptsize]
-  \foreach \x/\n/\c in {0/User/mAll,1/Dashboard/mOne,2/Cloud/mOne,3/ESP32-S3/mTwo,4/STM32/mAll}{
+  \foreach \x/\n/\c in {0/User/mAll,1/Dashboard/mOne,2/Cloud/mOne,3/ESP32/mTwo,4/STM32/mAll}{
     \node[draw=\c,fill=\c!10,thick,rounded corners=2pt,minimum width=2.2cm,font=\small\bfseries] (h\x) at (\x,0) {\n};
     \draw[\c!60,dashed] (\x,0.6) -- (\x,17.2);
   }
@@ -175,7 +175,7 @@ only stops after the KY-032 IR sensor counts the required number of \emph{valid}
   \draw[lnk] (4,8.4) -- ++(0.25,0) |- node[lbl,pos=0.25,right=1pt,align=left]{RTC $=$ alarm\\$\Rightarrow$ RINGING,\\play melody} (4,9.6);
   \msg{4}{3}{10.6}{\texttt{\$EVT,RINGING,0*CS}}
   \msg{3}{1}{11.4}{state=RINGING (via cloud)}
-  \msg[densely dotted,mAll]{0}{4}{12.5}{physical hand waves $\times 5$ in front of KY-032}
+  \msg[densely dotted,mAll]{0}{4}{12.5}{physical hand waves $\times 5$ in front of the HC-SR04}
   \msg[dashed]{4}{3}{13.5}{\texttt{\$WAV,0,3,5*CS} (progress)}
   \msg{4}{3}{14.6}{\texttt{\$EVT,DISMISSED,0,42*CS}}
   \msg{3}{2}{15.6}{\texttt{state=DISMISSED, t=42\,s}}
@@ -373,12 +373,12 @@ Optionally, the counter resets if the user stops waving for $T_{idle}$, so the u
   \node[st,right=of clr] (pre) {PRESENT};
   \node[st,right=of pre] (hold) {HOLD\\\scriptsize(cheat)};
   \node[st,below=1.7cm of pre] (cool) {COOL-\\DOWN};
-  \draw[tr] (clr) to[bend left=18] node[lbl,above]{IR on / $t_0{=}now$} (pre);
-  \draw[tr] (pre) to[bend left=18] node[lbl,below]{IR off, $\Delta t<T_{min}$ (glitch)} (clr);
+  \draw[tr] (clr) to[bend left=18] node[lbl,above]{hand near / $t_0{=}now$} (pre);
+  \draw[tr] (pre) to[bend left=18] node[lbl,below]{hand away, $\Delta t<T_{min}$ (glitch)} (clr);
   \draw[tr] (pre) -- node[lbl,above]{$\Delta t>T_{max}$} (hold);
-  \draw[tr] (pre) -- node[lbl,right]{IR off, $T_{min}\le\Delta t\le T_{max}$\\\textbf{count++}} (cool);
+  \draw[tr] (pre) -- node[lbl,right]{hand away, $T_{min}\le\Delta t\le T_{max}$\\\textbf{count++}} (cool);
   \draw[tr] (cool) -| node[lbl,pos=0.3,below]{after $T_{gap}$} (clr);
-  \draw[tr] (hold) to[out=-90,in=0] node[lbl,right]{IR off for $T_{release}$} (cool.east) ;
+  \draw[tr] (hold) to[out=-90,in=0] node[lbl,right]{hand away for $T_{release}$} (cool.east) ;
 \end{tikzpicture}
 
 \small
@@ -441,11 +441,11 @@ Toolchain & STM32CubeMX $\rightarrow$ CMake project; \texttt{arm-none-eabi-gcc} 
 \toprule
 \textbf{Peripheral} & \textbf{Config} & \textbf{Purpose} & \textbf{Owner} \\
 \midrule
-TIM3 CH1 & PWM mode 1, PSC $=99$ (1\,MHz tick), ARR preload on & Melody tone on KY-006 & \MFour \\
-USART1 & 115200 8N1, RX interrupt + ring buffer & Link to ESP32-S3 & \MTwo \\
+TIM3 CH1 & PWM mode 1, PSC $=99$ (1\,MHz tick), ARR preload on & Melody tone on KY-006 buzzer & \MFour \\
+USART1 & 115200 8N1, RX interrupt + ring buffer & Link to ESP32 & \MTwo \\
 USART2 & 115200 8N1, TX only & \texttt{printf} debug log via ST-LINK VCP & \MAll \\
 GPIO PC0--PC2 & Push-pull out; PC1 switched to input for reads & DS1302 3-wire bit-bang & \MFour \\
-GPIO PB0 & Input, pull-up, sampled every loop & KY-032 wave input & \MThree \\
+GPIO PB0 / PA8 & PB0 Trig (out, 10\,$\mu$s pulse); PA8 Echo (in, via 5V$\to$3.3V divider), pinged $\sim$every 60\,ms & HC-SR04 distance (wave input) & \MThree \\
 DWT \texttt{CYCCNT} & Enabled at boot (100 cycles $=1\,\mu$s) & $\mu$s delays for DS1302 timing & \MFour \\
 SysTick & 1\,ms (HAL default) & \texttt{HAL\_GetTick()} time base for all \texttt{*\_tick()} & \MAll \\
 GPIO PA5 / PC13 & Out / EXTI15\_10 falling edge & LD2 status, B1 test ring & \MThree \\
@@ -453,30 +453,49 @@ GPIO PA5 / PC13 & Out / EXTI15\_10 falling edge & LD2 status, B1 test ring & \MT
 \end{tabularx}
 \end{center}
 
-\subsection{Pin map (NUCLEO-F411RE)}
+\subsection{Pin map and wiring (NUCLEO-F411RE)}
+One table, one row per wire. Each row is a single lead to run by hand; the running number in the
+first column is the wire count. STM32, DS1302 and the buzzer are 3.3\,V and connect directly. The
+\textbf{HC-SR04 is a 5\,V part}: power its VCC from 5\,V, and because its Echo line idles at 5\,V, drop
+it to 3.3\,V with a resistor divider (e.g.\ 1\,k$\Omega$ series + 2\,k$\Omega$ to GND) before PA8 --
+otherwise the 3.3\,V pin can be damaged.
 \begin{center}\small
 \setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\textwidth}{@{}l l l l X@{}}
+\begin{tabularx}{\textwidth}{@{}c l l l X@{}}
 \toprule
-\textbf{Signal} & \textbf{MCU pin} & \textbf{Header} & \textbf{Module pin} & \textbf{Note} \\
+\textbf{\#} & \textbf{Signal} & \textbf{From (NUCLEO)} & \textbf{To} & \textbf{Note} \\
 \midrule
-Buzzer PWM & PA6 (TIM3\_CH1) & D12 & KY-006 S & Needs a frequency, not DC \\
-IR input & PB0 & A3 & KY-032 OUT & Active-low; EN jumper fitted \\
-RTC CE & PC0 & A5 & DS1302 RST & High during transfer \\
-RTC IO & PC1 & A4 & DS1302 DAT & Bidirectional \\
-RTC SCLK & PC2 & CN7-35 & DS1302 CLK & Latched on rising edge \\
-UART TX & PA9 (USART1) & D8 & ESP32-S3 GPIO18 & To ESP32 RX \\
-UART RX & PA10 (USART1) & D2 & ESP32-S3 GPIO17 & From ESP32 TX \\
-Debug & PA2/PA3 (USART2) & D1/D0 & ST-LINK VCP & Keep D0/D1 unused \\
-Status LED & PA5 & D13 (LD2) & -- & Blinks while RINGING \\
-Test button & PC13 & B1 & -- & Press: ring; hold: cancel \\
-3.3\,V / GND & -- & CN6 & All modules & Common GND with ESP32-S3 \\
+\multicolumn{5}{@{}l}{\textit{ESP32 link --- USART1, 115200 8N1, crossover (TX to the other board's RX)}}\\
+1  & UART TX & PA9 \ (D8)        & ESP32 GPIO18 (RX) & STM TX $\to$ ESP RX \\
+2  & UART RX & PA10 (D2)         & ESP32 GPIO17 (TX) & ESP TX $\to$ STM RX \\
+3  & GND     & GND (CN6)         & ESP32 GND         & common ground, required \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{DS1302 RTC}}\\
+4  & RTC CE   & PC0 (A5)         & DS1302 RST        & high during transfer \\
+5  & RTC IO   & PC1 (A4)         & DS1302 DAT        & bidirectional \\
+6  & RTC SCLK & PC2 (CN7-35)     & DS1302 CLK        & rising-edge latch \\
+7  & Power    & 3V3 (CN6)        & DS1302 VCC        & battery keeps time when off \\
+8  & Ground   & GND (CN6)        & DS1302 GND        & \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{HC-SR04 ultrasonic distance sensor (hand-wave input)}}\\
+9  & Trig    & PB0 (A3)         & HC-SR04 Trig      & 10\,$\mu$s pulse out \\
+10 & Echo    & PA8 (D7)         & HC-SR04 Echo      & \textbf{via 5V$\to$3.3V divider} \\
+11 & Power   & \textbf{5V} (CN6) & HC-SR04 VCC      & HC-SR04 needs 5\,V \\
+12 & Ground  & GND (CN6)        & HC-SR04 GND       & \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{KY-006 passive buzzer (alarm sound)}}\\
+13 & PWM      & PA6/TIM3\_CH1 (D12) & Buzzer S (signal) & tone, not DC \\
+14 & Power    & 3V3 (CN6)        & Buzzer VCC        & \\
+15 & Ground   & GND (CN6)        & Buzzer GND        & \\
 \bottomrule
 \end{tabularx}
 \end{center}
-Power KY-006, KY-032 and DS1302 from the Nucleo 3V3 pin, so every signal stays at 3.3\,V and no level shifting is
-needed. Power the ESP32-S3 from its own USB cable and connect its GND to the Nucleo GND. Do not use the 5V pin for the
-modules. Arduino header D0/D1 are tied to the ST-LINK VCP by default, so they are kept free.
+\textbf{Total: 15 wires} --- 3 to the ESP32, 5 to the DS1302, 4 to the HC-SR04, 3 to the buzzer.
+The ESP32 runs off its own USB; the boards share only GND and the two UART lines (do not cross-wire 3V3).
+Everything is 3.3\,V \emph{except} the HC-SR04, which takes 5\,V with its Echo divided down to 3.3\,V.
+
+\emph{On-board, no wiring needed:} LD2 status LED (PA5, blinks while RINGING), B1 test button (PC13,
+press to ring / cancel), and the USART2 debug log over the ST-LINK VCP (PA2/PA3, D0/D1 kept free).
 
 % ======================= 3. WORK BREAKDOWN =======================
 \clearpage
@@ -490,7 +509,7 @@ modules. Arduino header D0/D1 are tied to the ST-LINK VCP by default, so they ar
 \midrule
 \MOne{} UI/UX \& Cloud & Dashboard, cloud project, cloud data model, repo + CI skeleton & Alarm-list dashboard; cloud credentials; shadow schema doc; CI workflows \\
 \MTwo{} System Arch.\ \& ESP32 & ESP32 firmware, UART protocol library, NTP$\rightarrow$RTC handler, architecture doc & Bridge with per-slot sync and resync; \texttt{protocol/} library + tests \\
-\MThree{} Logic \& Sensor & KY-032 wave FSM, multi-slot alarm manager (pure C, host-tested with stubs) & Tuned anti-cheat detector; alarm manager with unit tests \\
+\MThree{} Logic \& Sensor & HC-SR04 wave FSM, multi-slot alarm manager (pure C, host-tested with stubs) & Tuned anti-cheat detector; alarm manager with unit tests \\
 \MFour{} Actuator \& Mgmt & PWM melody, DS1302 driver (time + RAM), \texttt{uart\_link}, \texttt{.ioc}, final assembly, releases & Melody module + songs; RTC driver; integrated board; releases \\
 \bottomrule
 \end{tabularx}
@@ -522,12 +541,12 @@ T2.4 & Bridge: per-slot diff $\rightarrow$ \texttt{ALM}/\texttt{CAN}; \texttt{CL
 T2.5 & \texttt{TIM} handler on STM32: NTP time + weekday $\rightarrow$ \texttt{ds1302\_set\_time()} & \MTwo & 1 & T4.2, T4.4 \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{\textcolor{mThree}{M3 -- Logic \& Sensors}}}\\
-T3.1 & KY-032 wiring + input + wave FSM (pure C) & \MThree & 2 & T0.3 \\
+T3.1 & HC-SR04 wiring (Trig/Echo) + wave FSM (pure C) & \MThree & 2 & T0.3 \\
 T3.2 & Alarm manager: 4 slots, weekday mask, once-per-day firing, \texttt{SKIPPED}/\texttt{DISARMED}, save slots via DS1302 RAM API; LD2 + B1. Built against \texttt{fake\_rtc} / \texttt{fake\_melody} & \MThree & 3 & T3.1, T0.1 (headers) \\
 T3.3 & Unit tests (wave FSM + slot rules with \texttt{fake\_rtc}) and threshold tuning on M3's breadboard & \MThree & 2 & T3.1, T3.2 \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{\textcolor{mFour}{M4 -- Actuator, Hardware \& Repo}}}\\
-T4.1 & Buzzer wiring + TIM3 PWM tone generation (PSC/ARR/CCR, note table) & \MFour & 2 & T0.3 \\
+T4.1 & KY-006 buzzer wiring + TIM3 PWM tone generation (PSC/ARR/CCR, note table) & \MFour & 2 & T0.3 \\
 T4.2 & DS1302 wiring + driver: 3-wire bit-bang, DWT $\mu$s delay, BCD, weekday, 31-byte RAM & \MFour & 2 & T0.3 \\
 T4.3 & Non-blocking melody sequencer + alarm song & \MFour & 2 & T4.1 \\
 T4.4 & \texttt{uart\_link} on STM32: IRQ RX, ring buffer, dispatch to alarm manager & \MFour & 1 & T2.2, T0.2 \\
