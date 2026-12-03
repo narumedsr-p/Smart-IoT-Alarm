@@ -1,1 +1,5 @@
 .env
+config.h
+.pio/
+build/
+Debug/

@@ -1,0 +1,12 @@
+{
+  "name": "link_protocol",
+  "version": "1.0.0",
+  "description": "Shared UART link protocol library for Smart IoT Alarm (ESP32-S3 <-> STM32F411RE)",
+  "build": {
+    "includeDir": ".",
+    "srcDir": ".",
+    "srcFilter": [
+      "+<link_protocol.c>"
+    ]
+  }
+}
