@@ -4,9 +4,10 @@ Wake-up alarm where the clock (NUCLEO-F411RE + ESP32) is the source of truth and
 a cloud dashboard is just a remote. Dismiss by waving a hand over an HC-SR04
 sensor N times; the alarm sound is a KY-006 buzzer.
 
-**State:** firmware (STM32 + ESP32) and the shared protocol all compile; the
-pure-C logic is host-tested. **Nothing is verified on real hardware yet.** Full
-design: [`smart_alarm_design.pdf`](smart_alarm_design.pdf). Task list:
+**State:** working **end-to-end on real hardware** (NUCLEO-F411RE + YD-ESP32-S3):
+set an alarm on the dashboard → device rings via its DS1302 clock → wave over the
+HC-SR04 to dismiss → status back to the cloud. Full design:
+[`smart_alarm_design.pdf`](smart_alarm_design.pdf). Task list:
 [`docs/status.md`](docs/status.md).
 
 ## Prerequisites (install only what you'll touch)
@@ -59,3 +60,36 @@ Two boards (NUCLEO-F411RE + YD-ESP32-S3), all 3.3 V **except the HC-SR04** (VCC
 5 V; its 5 V Echo wires direct to PA8, which is 5V-tolerant). Per-wire table:
 [`docs/wiring.md`](docs/wiring.md).
 Parts: [`hardware/BOM.md`](hardware/BOM.md).
+
+## Setup & run (after wiring per `docs/wiring.md`)
+
+Install the tools first (see Prerequisites). Then:
+
+```bash
+# 1. Credentials (one time)
+cp server/.env.example server/.env
+#    → edit server/.env: fill NETPIE_CLIENT_ID + NETPIE_TOKEN
+cp firmware-esp32/smart_alarm_esp32/secrets.h.example \
+   firmware-esp32/smart_alarm_esp32/secrets.h
+#    → edit secrets.h: Wi-Fi SSID/pass (must be 2.4 GHz) + same NETPIE id/token
+
+# 2. Flash the STM32 (plug NUCLEO via USB)
+./firmware-stm32/build.sh
+#    → drag firmware-stm32/build/Debug/smart_alarm_f411re.bin
+#      onto the NODE_F411RE drive that appears
+
+# 3. Flash the ESP32 (plug ESP32-S3 via USB)
+arduino-cli board list                      # find its port, e.g. /dev/cu.usbmodem1101
+./firmware-esp32/build.sh /dev/cu.usbmodemXXXX
+
+# 4. Run the cloud side
+node server/server.js                       # serves dashboard + proxy at :8787
+```
+
+Then open **http://localhost:8787**. Set an alarm (or hit "Ring now") → the
+buzzer sounds → wave your hand over the HC-SR04 the required number of times to
+dismiss. Leave `node server/server.js` running while you use it.
+
+No boards on hand? Skip steps 2-3 and run `node server/simulate-esp32.js`
+instead (a software stand-in for the device). Never run it together with the
+real ESP32 — same NETPIE identity.
