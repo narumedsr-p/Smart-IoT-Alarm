@@ -82,6 +82,9 @@ function serveStatic(dashboardDir, req, res) {
     res.writeHead(200, {
       "Content-Type":
         MIME[path.extname(filePath)] || "application/octet-stream",
+      // dashboard is tiny static files edited often; never let the browser
+      // serve a stale app.js/cloud.js after a code change
+      "Cache-Control": "no-cache",
     });
     res.end(content);
   });
