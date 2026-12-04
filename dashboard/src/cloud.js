@@ -18,27 +18,32 @@ const Cloud = {
     return res.json();
   },
 
-  /* Polls /api/shadow every intervalMs and calls onUpdate(shadow) with the result.
+  /* Polls /api/shadow and calls onUpdate(shadow). Self-scheduling: polls every
+     idleMs normally, but speeds up to ringingMs while the device is ringing so
+     the wave counter keeps up (cloud polling can't be truly realtime).
      Returns a stop() function to cancel the polling. */
-  startPolling(onUpdate, intervalMs = 2000) {
+  startPolling(onUpdate, idleMs = 2000, ringingMs = 500) {
     let stopped = false;
+    let timer = null;
 
     const pollOnce = async () => {
       if (stopped) return;
+      let next = idleMs;
       try {
         const shadow = await Cloud.getShadow();
         onUpdate(shadow);
+        if ((shadow?.reported?.ring_slot ?? -1) !== -1) next = ringingMs; // ringing
       } catch (error) {
         console.error("Cloud poll failed:", error);
       }
+      if (!stopped) timer = setTimeout(pollOnce, next);
     };
 
     pollOnce();
-    const intervalId = setInterval(pollOnce, intervalMs);
 
     return function stop() {
       stopped = true;
-      clearInterval(intervalId);
+      clearTimeout(timer);
     };
   },
 
