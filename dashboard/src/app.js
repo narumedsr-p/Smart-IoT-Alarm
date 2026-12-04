@@ -492,7 +492,12 @@ let clockLastTotal = null; // monotonic guard so the face never ticks backwards
 
 function updateClockFace() {
   const now = new Date();
-  if (rtcBaseSeconds !== null) {
+  // Only trust the device clock while the device is online. Once it goes
+  // offline, reported.rtc_time is frozen at its last value, so fall back to
+  // local time instead of ticking on from a stale reading.
+  const lastSeen = shadow.reported.last_seen;
+  const deviceOnline = lastSeen && (Date.now() - lastSeen * 1000 < ONLINE_TIMEOUT_MS);
+  if (rtcBaseSeconds !== null && deviceOnline) {
     const elapsed = Math.floor((Date.now() - rtcBaseReceivedAt) / 1000);
     let total = (rtcBaseSeconds + elapsed) % 86400;
     // rtc_time has 1s granularity + variable poll lag, so a fresh STA can nudge
@@ -510,10 +515,11 @@ function updateClockFace() {
     clockTimeEl.textContent = `${pad2(hh)}:${pad2(mm)}`;
     clockSecEl.textContent = `:${pad2(ss)}`;
   } else {
+    clockLastTotal = null; // forget device time; re-sync cleanly when it's back
     clockTimeEl.textContent = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
     clockSecEl.textContent = `:${pad2(now.getSeconds())}`;
   }
-  clockSourceTagEl.textContent = rtcBaseSeconds !== null ? "" : "(local)";
+  clockSourceTagEl.textContent = (rtcBaseSeconds !== null && deviceOnline) ? "" : "(local)";
   clockDateEl.textContent = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   updateScene(now);
   renderStatus(); // keeps the dismiss-banner countdown and online badge fresh between polls
