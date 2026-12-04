@@ -488,11 +488,24 @@ alarmsListEl.addEventListener("change", (e) => {
 
 /* ---------------- clock face (decorative; independent of cloud polling) ---------------- */
 
+let clockLastTotal = null; // monotonic guard so the face never ticks backwards
+
 function updateClockFace() {
   const now = new Date();
   if (rtcBaseSeconds !== null) {
     const elapsed = Math.floor((Date.now() - rtcBaseReceivedAt) / 1000);
-    const total = (rtcBaseSeconds + elapsed) % 86400;
+    let total = (rtcBaseSeconds + elapsed) % 86400;
+    // rtc_time has 1s granularity + variable poll lag, so a fresh STA can nudge
+    // the interpolated value a few seconds either way (esp. when the poll rate
+    // changes between idle and ringing). Keep the visible clock smooth: never
+    // tick backwards, and catch up forwards gently (<=2s/tick) instead of
+    // jumping. A big delta (midnight wrap / resync) still snaps.
+    if (clockLastTotal !== null) {
+      const diff = total - clockLastTotal;
+      if (diff > 0 && diff <= 5) total = clockLastTotal + Math.min(diff, 2);
+      else if (diff < 0 && diff > -5) total = clockLastTotal;
+    }
+    clockLastTotal = total;
     const hh = Math.floor(total / 3600), mm = Math.floor((total % 3600) / 60), ss = total % 60;
     clockTimeEl.textContent = `${pad2(hh)}:${pad2(mm)}`;
     clockSecEl.textContent = `:${pad2(ss)}`;

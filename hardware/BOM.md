@@ -11,8 +11,8 @@ Everything needed to build one unit. Wiring (which pin to which pin) is in
 | 4 | CR2032 coin cell | 1 | battery for the DS1302 |
 | 5 | HC-SR04 ultrasonic sensor | 1 | hand-wave input (distance); **5 V part** |
 | 6 | KY-006 passive buzzer | 1 | alarm sound; driven by PWM (not an active buzzer) |
-| 7 | Resistor 1 kΩ | 1 | HC-SR04 Echo divider (series) |
-| 8 | Resistor 2 kΩ | 1 | HC-SR04 Echo divider (to GND) — drops 5 V Echo to ~3.3 V |
+| 7 | Resistor 1 kΩ | 0-1 | *optional* HC-SR04 Echo divider (series) — not needed, PA8 is 5V-tolerant |
+| 8 | Resistor 2 kΩ | 0-1 | *optional* HC-SR04 Echo divider (to GND) |
 | 9 | Breadboard | 1 | half-size is enough |
 | 10 | Jumper wires (M-M / M-F) | ~20 | 15 signal/power leads + spares |
 | 11 | USB cable for NUCLEO | 1 | mini-USB (ST-LINK) — check your board's connector |
@@ -20,9 +20,9 @@ Everything needed to build one unit. Wiring (which pin to which pin) is in
 
 ## Notes
 
-- **The HC-SR04 Echo line is 5 V** — it must go through the 1 kΩ + 2 kΩ divider
-  (items 7–8) before reaching STM32 pin PA8, or the pin can be damaged. Trig,
-  the buzzer, and the DS1302 are all fine at 3.3 V.
+- **HC-SR04 runs on 5 V VCC.** Its Echo line is 5 V, but STM32 pin PA8 is
+  5V-tolerant (FT) so Echo wires directly — the 1 kΩ + 2 kΩ divider (items 7-8)
+  is optional (safety margin only). Trig, buzzer and DS1302 are 3.3 V.
 - The two boards are powered from their own USB cables and share only GND + the
   two UART data lines. See `docs/wiring.md`.
 - No external programmer needed: the NUCLEO's on-board ST-LINK flashes over USB

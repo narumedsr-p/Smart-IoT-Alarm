@@ -8,14 +8,15 @@ file is stale.
 
 Boards: **NUCLEO-F411RE** (STM32F411RE) + **YD-ESP32-S3** (ESP32-S3).
 STM32, DS1302 and the buzzer are 3.3 V and connect directly. **The HC-SR04 is a
-5 V part** — power its VCC from 5 V, and drop its Echo line (5 V) to 3.3 V with a
-resistor divider before PA8, or the pin can be damaged.
+5 V part** — power its VCC from 5 V. Its Echo line is 5 V, but PA8 is 5V-tolerant
+(FT) on the STM32F411, so Echo can wire **directly** to PA8; a 5V→3.3 V divider
+is optional (safety margin only).
 
 | # | Signal | From (NUCLEO) | To | Note |
 |--:|---|---|---|---|
 | | **ESP32 link — USART1, 115200 8N1, crossover (TX → other board's RX)** | | | |
-| 1 | UART TX | `PA9` (D8) | ESP32 `GPIO18` (RX) | STM TX → ESP RX |
-| 2 | UART RX | `PA10` (D2) | ESP32 `GPIO17` (TX) | ESP TX → STM RX |
+| 1 | UART TX | `PA9` (D8) | ESP32 `GPIO4` (RX) | STM TX → ESP RX |
+| 2 | UART RX | `PA10` (D2) | ESP32 `GPIO5` (TX) | ESP TX → STM RX |
 | 3 | GND | `GND` (CN6) | ESP32 `GND` | common ground, required |
 | | **DS1302 RTC** | | | |
 | 4 | RTC CE | `PC0` (A5) | DS1302 RST | high during transfer |
@@ -25,7 +26,7 @@ resistor divider before PA8, or the pin can be damaged.
 | 8 | Ground | `GND` (CN6) | DS1302 GND | |
 | | **HC-SR04 ultrasonic distance sensor** (hand-wave input) | | | |
 | 9 | Trig | `PB0` (A3) | HC-SR04 Trig | 10 µs pulse out |
-| 10 | Echo | `PA8` (D7) | HC-SR04 Echo | **via 5V→3.3V divider** (≈1k + 2k) |
+| 10 | Echo | `PA8` (D7) | HC-SR04 Echo | direct OK (PA8 is 5V-tolerant); divider optional |
 | 11 | Power | **`5V`** (CN6) | HC-SR04 VCC | HC-SR04 needs 5 V |
 | 12 | Ground | `GND` (CN6) | HC-SR04 GND | |
 | | **KY-006 passive buzzer** (alarm sound) | | | |

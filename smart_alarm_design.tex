@@ -445,7 +445,7 @@ TIM3 CH1 & PWM mode 1, PSC $=99$ (1\,MHz tick), ARR preload on & Melody tone on 
 USART1 & 115200 8N1, RX interrupt + ring buffer & Link to ESP32 & \MTwo \\
 USART2 & 115200 8N1, TX only & \texttt{printf} debug log via ST-LINK VCP & \MAll \\
 GPIO PC0--PC2 & Push-pull out; PC1 switched to input for reads & DS1302 3-wire bit-bang & \MFour \\
-GPIO PB0 / PA8 & PB0 Trig (out, 10\,$\mu$s pulse); PA8 Echo (in, via 5V$\to$3.3V divider), pinged $\sim$every 60\,ms & HC-SR04 distance (wave input) & \MThree \\
+GPIO PB0 / PA8 & PB0 Trig (out, 10\,$\mu$s pulse); PA8 Echo (in, 5V-tolerant), pinged $\sim$every 60\,ms & HC-SR04 distance (wave input) & \MThree \\
 DWT \texttt{CYCCNT} & Enabled at boot (100 cycles $=1\,\mu$s) & $\mu$s delays for DS1302 timing & \MFour \\
 SysTick & 1\,ms (HAL default) & \texttt{HAL\_GetTick()} time base for all \texttt{*\_tick()} & \MAll \\
 GPIO PA5 / PC13 & Out / EXTI15\_10 falling edge & LD2 status, B1 test ring & \MThree \\
@@ -456,9 +456,9 @@ GPIO PA5 / PC13 & Out / EXTI15\_10 falling edge & LD2 status, B1 test ring & \MT
 \subsection{Pin map and wiring (NUCLEO-F411RE)}
 One table, one row per wire. Each row is a single lead to run by hand; the running number in the
 first column is the wire count. STM32, DS1302 and the buzzer are 3.3\,V and connect directly. The
-\textbf{HC-SR04 is a 5\,V part}: power its VCC from 5\,V, and because its Echo line idles at 5\,V, drop
-it to 3.3\,V with a resistor divider (e.g.\ 1\,k$\Omega$ series + 2\,k$\Omega$ to GND) before PA8 --
-otherwise the 3.3\,V pin can be damaged.
+\textbf{HC-SR04 is a 5\,V part}: power its VCC from 5\,V. Its Echo line is 5\,V, but PA8 is 5V-tolerant
+(FT) on the STM32F411, so Echo wires directly to PA8; a 5V$\to$3.3\,V divider (e.g.\ 1\,k$\Omega$ series
++ 2\,k$\Omega$ to GND) is optional for extra safety margin.
 \begin{center}\small
 \setlength{\tabcolsep}{4pt}
 \begin{tabularx}{\textwidth}{@{}c l l l X@{}}
@@ -466,8 +466,8 @@ otherwise the 3.3\,V pin can be damaged.
 \textbf{\#} & \textbf{Signal} & \textbf{From (NUCLEO)} & \textbf{To} & \textbf{Note} \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{ESP32 link --- USART1, 115200 8N1, crossover (TX to the other board's RX)}}\\
-1  & UART TX & PA9 \ (D8)        & ESP32 GPIO18 (RX) & STM TX $\to$ ESP RX \\
-2  & UART RX & PA10 (D2)         & ESP32 GPIO17 (TX) & ESP TX $\to$ STM RX \\
+1  & UART TX & PA9 \ (D8)        & ESP32 GPIO4 (RX) & STM TX $\to$ ESP RX \\
+2  & UART RX & PA10 (D2)         & ESP32 GPIO5 (TX) & ESP TX $\to$ STM RX \\
 3  & GND     & GND (CN6)         & ESP32 GND         & common ground, required \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{DS1302 RTC}}\\
@@ -479,7 +479,7 @@ otherwise the 3.3\,V pin can be damaged.
 \midrule
 \multicolumn{5}{@{}l}{\textit{HC-SR04 ultrasonic distance sensor (hand-wave input)}}\\
 9  & Trig    & PB0 (A3)         & HC-SR04 Trig      & 10\,$\mu$s pulse out \\
-10 & Echo    & PA8 (D7)         & HC-SR04 Echo      & \textbf{via 5V$\to$3.3V divider} \\
+10 & Echo    & PA8 (D7)         & HC-SR04 Echo      & direct (PA8 5V-tolerant); divider optional \\
 11 & Power   & \textbf{5V} (CN6) & HC-SR04 VCC      & HC-SR04 needs 5\,V \\
 12 & Ground  & GND (CN6)        & HC-SR04 GND       & \\
 \midrule

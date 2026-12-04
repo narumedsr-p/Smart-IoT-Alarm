@@ -209,5 +209,5 @@ void alarm_force_ring(uint8_t waves)
 
 alarm_state_t alarm_state(void)   { return state; }
 int8_t  alarm_ringing_slot(void)  { return (state == ALM_RINGING) ? ring_slot : -1; }
-uint8_t alarm_ring_waves(void)    { return ring_waves; }
+uint8_t alarm_ring_waves(void)    { return (state == ALM_RINGING) ? ring_waves : 0; }
 uint8_t alarm_ring_target(void)   { return ring_target; }

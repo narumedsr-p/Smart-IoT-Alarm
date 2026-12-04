@@ -9,13 +9,14 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <time.h>
+#include <climits>
 #include "secrets.h"
 extern "C" {
 #include "link_protocol.h"
 }
 
-// STM32 is on USART1 @115200. ESP32-S3: TX=GPIO17 -> STM RX(PA10), RX=GPIO18 <- STM TX(PA9).
-static const int UART_TX = 17, UART_RX = 18;
+// STM32 is on USART1 @115200. ESP32-S3: TX=GPIO5 -> STM RX(PA10), RX=GPIO4 <- STM TX(PA9).
+static const int UART_TX = 5, UART_RX = 4;
 static const char *SHADOW_URL = "https://api.netpie.io/v2/device/shadow/data";
 static const uint32_t POLL_MS = 2000;
 
@@ -30,7 +31,7 @@ static link_parser_t parser;
 // is one redundant frame + reported echo, never a wrong alarm.
 static String  lastSent[4];
 static bool    lastArmed[4];
-static long    lastTestRing = LONG_MIN, lastTestCancel = LONG_MIN;
+static long long lastTestRing = LLONG_MIN, lastTestCancel = LLONG_MIN;
 static bool    firstPoll = true;
 
 // stmCommand() <-> stmPump() handshake for the ACK/NAK we're waiting on
@@ -200,8 +201,8 @@ static void pollDesired() {
 
   if (firstPoll) {                                 // boot / reconnect resync
     firstPoll = false;
-    lastTestRing = desired["test_ring"] | LONG_MIN;
-    lastTestCancel = desired["test_cancel"] | LONG_MIN;
+    lastTestRing = desired["test_ring"] | LLONG_MIN;
+    lastTestCancel = desired["test_cancel"] | LLONG_MIN;
     stmCommand("CLR", "");
     for (int s = 0; s < 4; s++) { lastSent[s] = ""; lastArmed[s] = false; }
     for (JsonPair kv : alarms) {
@@ -240,9 +241,9 @@ static void pollDesired() {
     }
   }
 
-  long tr = desired["test_ring"] | LONG_MIN;
+  long long tr = desired["test_ring"] | LLONG_MIN;
   if (tr != lastTestRing) { lastTestRing = tr; char n[4]; snprintf(n, 4, "%d", (int)(desired["test_waves"] | 5)); stmCommand("TST", n); }
-  long tc = desired["test_cancel"] | LONG_MIN;
+  long long tc = desired["test_cancel"] | LLONG_MIN;
   if (tc != lastTestCancel) { lastTestCancel = tc; stmCommand("CAN", "T"); }
 }
 
@@ -250,6 +251,8 @@ static void pollDesired() {
 
 void setup() {
   Serial.begin(115200);
+  delay(1500);                     // let the USB-CDC host attach before logging
+  Serial.println("\n[boot] smart_alarm_esp32");
   Serial1.begin(115200, SERIAL_8N1, UART_RX, UART_TX);
   link_parser_reset(&parser);
   AUTH = String("Device ") + NETPIE_CLIENT_ID + ":" + NETPIE_TOKEN;
@@ -258,10 +261,11 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.print("WiFi");
   while (WiFi.status() != WL_CONNECTED) { delay(300); Serial.print("."); }
-  Serial.println(" connected");
+  Serial.print(" connected, IP="); Serial.println(WiFi.localIP());
 
   configTzTime("ICT-7", "pool.ntp.org", "time.google.com");   // device local = UTC+7
   while (time(nullptr) < 100000) delay(200);                  // wait for NTP
+  Serial.println("[boot] NTP synced, sending TIM to STM32");
 
   // push NTP time to the STM32 RTC: $TIM,YYMMDDhhmmss,w  (w = weekday 1..7, Mon=1)
   time_t t = time(nullptr); struct tm v; localtime_r(&t, &v);
@@ -273,8 +277,20 @@ void setup() {
 }
 
 void loop() {
-  static uint32_t lastPoll = 0;
+  static uint32_t lastPoll = 0, lastHb = 0;
   stmPump();                                       // process async STA/EVT/WAV
   if (millis() - lastPoll >= POLL_MS) { lastPoll = millis(); pollDesired(); }
+  if (millis() - lastHb >= 5000) {                 // heartbeat log + cloud liveness
+    lastHb = millis();
+    bool up = WiFi.status() == WL_CONNECTED;
+    Serial.printf("[hb] wifi=%s ip=%s heap=%u\n", up ? "up" : "down",
+                  WiFi.localIP().toString().c_str(), (unsigned)ESP.getFreeHeap());
+    // Liveness only: last_seen so the dashboard shows the device online even
+    // before/without the STM32. rtc_time is owned solely by $STA (DS1302) --
+    // writing an NTP clock here too made the two sources fight and the
+    // dashboard clock jump backwards.
+    if (up && time(nullptr) > 100000)
+      putBranch("reported", String("{\"last_seen\":") + (long)time(nullptr) + "}");
+  }
   if (WiFi.status() != WL_CONNECTED) { WiFi.reconnect(); firstPoll = true; delay(500); }
 }

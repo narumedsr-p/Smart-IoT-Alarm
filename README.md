@@ -55,6 +55,7 @@ hardware/         BOM.md
 
 ## Hardware
 
-Two boards (NUCLEO-F411RE + YD-ESP32-S3), all 3.3 V **except the HC-SR04** (5 V,
-Echo needs a divider to 3.3 V). Per-wire table: [`docs/wiring.md`](docs/wiring.md).
+Two boards (NUCLEO-F411RE + YD-ESP32-S3), all 3.3 V **except the HC-SR04** (VCC
+5 V; its 5 V Echo wires direct to PA8, which is 5V-tolerant). Per-wire table:
+[`docs/wiring.md`](docs/wiring.md).
 Parts: [`hardware/BOM.md`](hardware/BOM.md).
