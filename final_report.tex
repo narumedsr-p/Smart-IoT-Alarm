@@ -1,0 +1,286 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{amssymb}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlist{itemsep=3pt,topsep=3pt}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small Smart IoT Alarm Clock}
+\rhead{\small 2110366 Embedded System Laboratory}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\role}[1]{\textsc{#1}}
+
+\begin{document}
+
+% ======================= COVER PAGE =======================
+\thispagestyle{empty}
+\begin{center}
+\vspace*{1cm}
+{\LARGE\bfseries 2110366 Embedded System Laboratory}\\[10pt]
+{\Large Final Project}
+\vfill
+{\fontsize{34}{40}\selectfont\bfseries Smart IoT Alarm Clock}\\[18pt]
+{\Large An anti-snooze alarm you must get up and wave off}
+\vfill
+{\huge\bfseries Group 3: W Embedded}\\[28pt]
+{\LARGE\bfseries Group Members}\\[14pt]
+{\large\begin{tabular}{@{}r@{\hspace{1.4em}}l@{}}
+6731331721 & Panat Lorchatchawankul \\[3pt]
+6731328921 & Narumedsr Pitayachamrat \\[3pt]
+6731314021 & Narongwas Benjalux \\[3pt]
+6731303121 & Kannawich Munsak \\
+\end{tabular}}
+\vfill
+{\Large Presented to}\\[8pt]
+{\Large\bfseries Asst.\ Prof.\ Pitchaya Sitthi-amorn}
+\vfill
+{\Large Semester 1, Academic Year 2026}\\[14pt]
+{\Large Department of Computer Engineering}\\[4pt]
+{\Large Faculty of Engineering, Chulalongkorn University}\\[14pt]
+{\Large December 8, 2026}
+\vspace*{1cm}
+\end{center}
+\clearpage
+
+% ======================= TITLE =======================
+\begin{center}
+{\LARGE\bfseries Smart IoT Alarm Clock}\\[4pt]
+{\large An anti-snooze alarm you must physically wave off, controlled from the cloud}\\[4pt]
+{\small NUCLEO-F411RE (STM32) \;$+$\; YD-ESP32-S3 (NodeMCU WiFi bridge) \;$+$\; NETPIE Cloud}
+\end{center}
+
+\vspace{4pt}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Member} & \textbf{Role} & \textbf{Main responsibility} \\
+\midrule
+Narumedsr Pitayachamrat & \role{M1 -- UI/UX \& Cloud} & Web dashboard, NETPIE cloud data model, backend proxy \\
+Panat Lorchatchawankul & \role{M2 -- System Arch.\ \& ESP32} & System integration, ESP32 WiFi bridge, UART protocol library \\
+Narongwas Benjalux & \role{M3 -- Embedded Logic \& Sensors} & Hand-wave detection, alarm scheduling logic, HC-SR04 driver \\
+Kannawich Munsak & \role{M4 -- Actuator, Hardware \& Mgmt} & DS1302 RTC, buzzer/PWM, board assembly, repository \& releases \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\vspace{2pt}
+\noindent\textbf{Repository:} \url{https://github.com/narumedsr-p/Smart-IoT-Alarm}
+
+% ======================= ABSTRACT =======================
+\section*{Abstract}
+We built a networked alarm clock in which the device itself is the source of truth and the cloud is
+only a remote control. A user manages up to four alarms from a web dashboard; each alarm's settings travel
+Cloud $\rightarrow$ ESP32-S3 (WiFi bridge) $\rightarrow$ STM32 over UART. The STM32 keeps real time with a
+DS1302 RTC, and when an alarm is due it plays a melody on a buzzer. Crucially, the alarm cannot be
+snoozed from bed: it only stops after the user waves a hand in front of an HC-SR04 ultrasonic sensor a
+configured number of times, counted by an anti-cheat state machine. Live status (ringing, wave progress,
+dismissal) is pushed back to the dashboard. The system was demonstrated working end-to-end on real hardware.
+
+% ======================= 1 =======================
+\section{Objective and Device Behaviour}
+The goal was to build a complete IoT device exercising STM32$\leftrightarrow$NodeMCU communication, at least
+three sensor/actuator types, and a cloud connection. Our product is a \textbf{smart alarm clock with an
+anti-snooze mechanism}. Its behaviour:
+\begin{enumerate}[leftmargin=1.4em]
+  \item The user opens a web dashboard and creates up to four alarms (time, repeat-weekdays or once, and how
+  many hand-waves are required to dismiss).
+  \item The setting is written to the cloud, bridged by the ESP32 to the STM32, which stores it and arms the slot.
+  \item When the real-time clock reaches an armed alarm, the STM32 enters \textsc{ringing}: a buzzer plays a
+  melody and the on-board LED lights up.
+  \item To stop it, the user must wave a hand over the ultrasonic sensor the required number of times. Short
+  glitches or a hand held still do not count --- an anti-cheat finite-state machine enforces a real wave.
+  \item On success the alarm is dismissed and ``awake'' status (and the seconds taken) is reported back to the
+  dashboard in real time.
+\end{enumerate}
+Because the STM32 owns timekeeping, alarm triggering and dismissal, \textbf{the alarm still fires even if WiFi
+or the cloud is down} --- the ESP32 is purely a bridge.
+
+% ======================= 2 =======================
+\section{System Architecture}
+Three tiers connected in a line:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Tier} & \textbf{Responsibility} \\
+\midrule
+Dashboard + cloud (NETPIE) & User interface; stores the wanted settings and the reported status \\
+ESP32-S3 (NodeMCU) & WiFi, NTP time, NETPIE client; translates cloud $\leftrightarrow$ UART. No timing logic. \\
+STM32F411RE (NUCLEO) & All real-time work: RTC, alarm FSM, wave counting, buzzer. 100\,MHz, bare-metal loop. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Messages go both ways. Down: the dashboard writes a setting, the ESP32 sees the change and sends a UART
+command. Up: the STM32 sends status and events, the ESP32 copies them to the cloud for the dashboard to read.
+Keeping the ESP32 free of timing logic means a flaky network can never make the alarm misbehave. Full
+diagrams and the pin map are in \texttt{smart\_alarm\_design.pdf}.
+
+% ======================= 3 =======================
+\section{Hardware: Sensors and Actuators}
+The project uses more than the required three sensor/actuator types:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Device} & \textbf{Type} & \textbf{STM32 pins} & \textbf{Use} \\
+\midrule
+HC-SR04 ultrasonic & Sensor & PB0 Trig / PA8 Echo & Hand distance; the anti-snooze wave input \\
+KY-006 buzzer & Actuator & PA6 (TIM3 PWM) & Plays the alarm melody \\
+DS1302 RTC + coin cell & Timekeeping & PC0/PC1/PC2 & Keeps real time with no power or network \\
+LD2 LED & Actuator & PA5 & Lights while ringing \\
+B1 button & Input & PC13 & Local test-ring / cancel \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Everything runs at 3.3\,V except the HC-SR04, which needs 5\,V; its 5\,V Echo wires straight to PA8 because
+that pin is 5V-tolerant. The two boards use separate USB cables and share a ground and the two UART lines.
+Full wiring: \texttt{docs/wiring.md}.
+
+% ======================= 4 =======================
+\section{STM32 $\leftrightarrow$ NodeMCU Communication}
+The chips talk over USART at 115200 baud. Each line is \texttt{\$CMD,args**XX}, where \texttt{XX} is an XOR
+checksum so a corrupted line is dropped; the sender retries up to three times. One shared C library
+(\texttt{protocol/link\_protocol}) builds and parses the lines and is compiled into both firmwares, so the
+two sides cannot disagree on the format.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Commands (ESP32 $\to$ STM32):} \texttt{TIM} set clock, \texttt{ALM} arm a slot, \texttt{CAN}
+  cancel, \texttt{TST} test ring.
+  \item \textbf{Replies (STM32 $\to$ ESP32):} \texttt{ACK}/\texttt{NAK}, \texttt{STA} heartbeat every 5\,s
+  (state + clock), \texttt{EVT} ringing/dismissed/skipped, \texttt{WAV} wave progress.
+\end{itemize}
+The STM32 does the real processing, not just forwarding: it decodes the RTC time, runs the wave state machine
+each loop, schedules the four alarm slots, and drives the buzzer with a hardware timer, all without blocking.
+
+% ======================= 5 =======================
+\section{Cloud (NETPIE)}
+NETPIE gives each device one JSON ``shadow''. We split it by convention: the dashboard writes only the
+wanted part, the device writes only the reported part. Every access needs the device's full
+token, so it must not reach the browser. A small local server (\texttt{server/}) holds the token and exposes
+\texttt{GET}/\texttt{PUT /api/shadow} for the dashboard to call. The dashboard polls for updates, faster while
+ringing so the wave counter keeps up.
+
+% ======================= 6 ROLES =======================
+\section{Team Roles and Responsibilities}
+Each member owned one part of the project. The following pages describe each member's work, one per page.
+
+\subsection{M1 --- UI/UX \& Cloud \hfill Narumedsr Pitayachamrat}
+I was in charge of everything the user touches and the cloud behind it: the web dashboard, the data model on
+NETPIE, and the small server that connects them.
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Web dashboard} (\texttt{dashboard/}, plain HTML and JavaScript, no framework). It shows the four
+  alarm slots and lets the user add, edit, and delete alarms, pick which weekdays they repeat on, and choose how
+  many waves are needed to dismiss. A status card at the top shows whether the device is online, what state it
+  is in, and a running clock. For a bit of polish I made the background scene shift with the time of day, and
+  added small toast messages and a short ``you woke up'' summary after a dismissal, so the feedback feels
+  immediate rather than just a number changing.
+  \item \textbf{Keeping the UI honest.} When the user changes an alarm it shows as not-confirmed until the device
+  actually acknowledges it, so the page never pretends a setting reached the clock when it did not. I also track
+  a deleted slot separately from a disarmed one, so after a reload the list still shows the right thing instead
+  of guessing.
+  \item \textbf{Cloud data model.} I set up the NETPIE project and credentials and designed how the shadow is
+  laid out, which I wrote down in \texttt{docs/protocol.md} so the rest of the team could code against it. The
+  dashboard writes only the wanted part, the device writes only the reported part, and the ``ring now'' and
+  ``cancel'' buttons work by bumping a small counter the device watches for.
+  \item \textbf{Backend proxy} (\texttt{server/server.js}). NETPIE only hands out one full-access token, so I
+  could not put it in the browser where anyone could copy it. The server keeps the token and offers a simple
+  endpoint the dashboard calls instead, and also serves the page files. I wrote a device simulator
+  (\texttt{simulate-esp32.js}) so I could build and test the whole interface before any hardware was ready.
+  \item \textbf{Problems solved.} Moving the token off the browser for security. Making the clock only move
+  forward and fall back to the computer's local time when the device goes offline, instead of freezing on an old
+  reading. Tuning the poll rate (2\,s when idle, 0.5\,s while ringing) so the wave counter feels live without
+  burning cloud quota. And a confusing one near the end: the browser kept running an old copy of my code after
+  edits, which I fixed by having the server send a no-cache header.
+  \item \textbf{Lesson.} The hard part was not drawing the screen. It was making the screen honest about a
+  physical device that can be slow, offline, or in the middle of ringing.
+\end{itemize}
+
+\clearpage
+ \subsection{M2 --- System Architecture \& ESP32 \hfill Panat Lorchatchawankul}
+    Responsible for system integration, the shared UART codec, and the ESP32-S3 bridge firmware.
+    \begin{itemize}[leftmargin=1.4em]
+      \item \textbf{System architecture}: defined the three-tier design (\texttt{smart\_alarm\_design.pdf}) and froze
+      the interface contracts (\texttt{docs/protocol.md}: UART frames, NETPIE shadow schema, and module headers).
+      \item \textbf{Shared UART protocol} (\texttt{protocol/link\_protocol.c}/\texttt{.h},
+      \texttt{tests/test\_link.c}): wrote a HAL-free C codec for \texttt{\$CMD[,args]**XX} frames (64-byte max)
+      with 8-bit XOR checksum (\texttt{link\_build}, \texttt{link\_xor}) and incremental parser (\texttt{link\_feed})
+      that rejects truncated lines ($<5$\,bytes), missing \texttt{\$}/\texttt{**} markers, non-hex checksum digits,
+      XOR mismatches (e.g.\ corrupted bits such as \texttt{\$PNG**58} vs.\ \texttt{59}), invalid command/arg
+      lengths, and $\ge 64$-byte overflows, resetting on newline to recover from leading noise. Shared via STM32
+      CMake and an ESP32 symlink, and host-tested via \texttt{tests/run.sh}.
+      \item \textbf{ESP32-S3 firmware \& NTP} (\texttt{firmware-esp32/}): implemented \texttt{WIFI\_STA} reconnect,
+      UTC+7 NTP sync (\texttt{configTzTime}), and a NETPIE HTTPS shadow client (\texttt{shadowGet},
+      \texttt{putBranch} with \texttt{ArduinoJson} and \texttt{secrets.h}) polling every 2\,s, built via
+      \texttt{build.sh} (\texttt{esp32s3}). On boot, sends \texttt{\$TIM,YYMMDDhhmmss,w} over \texttt{Serial1}
+      (115200\,baud) to set the DS1302 via the STM32 \texttt{TIM} handler (\texttt{App/app.c}).
+      \item \textbf{Bridge \& ACK handshake} (\texttt{smart\_alarm\_esp32.ino}): \texttt{stmCommand()} retries
+      3$\times$/200\,ms while \texttt{stmPump()} drains \texttt{Serial1} so async \texttt{STA}/\texttt{EVT}/\texttt{WAV}
+      frames still map to \texttt{reported} (\texttt{dispatchFromStm}, plus 5\,s \texttt{last\_seen} heartbeat).
+      \texttt{pollDesired()} diffs per-slot signatures (\texttt{lastSent[4]}) for \texttt{ALM}/\texttt{CAN}
+      (relying on STM32 idempotency against non-monotonic NETPIE reads), confirms \texttt{reported.alarms} only on
+      \texttt{ACK}, and forwards \texttt{TST}/\texttt{CAN,T}. On boot or reconnect (\texttt{firstPoll}), sends
+      \texttt{CLR} and re-arms slots except overdue one-shots (\texttt{days==0}); \texttt{EVT,DISARMED} likewise
+      clears \texttt{armed} in both \texttt{reported} and \texttt{desired}.
+      \item \textbf{Problems solved}: switched target from WROOM-32 to ESP32-S3 (\texttt{esp32s3} plus a 1500\,ms
+      USB-CDC boot delay); isolated dead \texttt{GPIO17}/\texttt{18} via loopback test and moved \texttt{Serial1}
+      to \texttt{GPIO4}/\texttt{5}; fixed a 32-bit overflow on \texttt{test\_ring}/\texttt{test\_cancel} ms nonces
+      using 64-bit \texttt{long long}; and stopped the 5\,s heartbeat from writing \texttt{rtc\_time} (reporting
+      \texttt{last\_seen} only) so it stopped fighting \texttt{STA} and jumping the dashboard clock backwards.
+      \item \textbf{Lesson}: most of the real difficulty was at the seams --- between chips and between hardware
+      and our assumptions --- where a cheap loopback test and a shared, host-tested codec saved hours.
+    \end{itemize}
+\clearpage
+\subsection{M3 --- Embedded Logic \& Sensors \hfill Narongwas Benjalux}
+Responsible for the real-time logic and the wave sensor.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Anti-cheat wave detector} (\texttt{wave\_detector}): a state machine
+  (\textsc{clear}$\to$\textsc{present}$\to$\textsc{cooldown}) that counts a wave only if the hand stays for
+  between a short and a long moment, rejecting quick flickers and a hand left hanging in front of the sensor.
+  \item \textbf{Alarm manager} (\texttt{alarm\_manager}): four slots checked against the RTC, with weekday masks,
+  once-per-day firing, same-second collisions (lower slot wins, the other is skipped), one-shot self-disarm, and
+  saving the slots into the DS1302's battery-backed memory.
+  \item \textbf{HC-SR04 driver} (\texttt{hcsr04.c}): sends the 10\,\textmu s trigger and times the echo pulse
+  with the cycle counter, giving distance in centimetres.
+  \item \textbf{Testing}: both logic modules are plain C and were unit-tested on a PC (\texttt{tests/run.sh})
+  with fake clock and buzzer stubs before any hardware existed, which caught several edge cases early.
+  \item \textbf{Problems solved}: tuned the distance threshold; and learned the hard way that the sensor reads
+  the nearest object, so a stray wire sitting in front of it had to be cleared before counting worked.
+  \item \textbf{Lesson}: writing the brain as pure, testable C meant it was already correct before bring-up, so
+  on the bench we only had to deal with the wiring.
+\end{itemize}
+
+\clearpage
+\subsection{M4 --- Actuator, Hardware \& Management \hfill Kannawich Munsak}
+Responsible for the low-level drivers, the physical build, and the repository.
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{DS1302 RTC driver}: a 3-wire bit-banged interface with microsecond delays from the cycle
+  counter, BCD conversion, and read/write of the 31-byte battery-backed RAM that stores the alarm table.
+  \item \textbf{DS1302 RTC driver}: a 3-wire bit-banged interface with microsecond delays from the cycle
+  counter, BCD conversion, and read/write of the 31-byte battery-backed RAM that stores the alarm table.
+  \item \textbf{Buzzer / melody}: a non-blocking PWM player on TIM3 that walks a song as \texttt{\{frequency,
+  duration\}} notes without stalling the loop; 50\% duty, no clicks between notes. The final build plays a
+  recognisable tune.
+  \item \textbf{Integration}: set up the CubeMX project (100\,MHz clock, TIM3, USART1/2, GPIO), wrote the
+  interrupt-driven UART wrapper that feeds the protocol parser, and wired the main loop together.
+  \item \textbf{Management}: ran the Git repository and pull-request workflow, wrote the build scripts for both
+  firmwares, kept the wiring doc and parts list current, and did the final assembly and flashing.
+  \item \textbf{Problems solved}: flashing was unreliable at first, so switched to the official STM32 programmer;
+  and an ``it won't talk'' bug that looked like software turned out to be a loose jumper and a missing common
+  ground between the two boards.
+  \item \textbf{Lesson}: the careful, boring work, bit-level timing, a tidy repo, and a solid ground wire,
+  mattered as much as the clever code for getting the demo to actually run.
+\end{itemize}
+
+\end{document}
