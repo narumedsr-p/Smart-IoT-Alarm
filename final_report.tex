@@ -265,22 +265,44 @@ Responsible for the real-time logic and the wave sensor.
 \subsection{M4 --- Actuator, Hardware \& Management \hfill Kannawich Munsak}
 Responsible for the low-level drivers, the physical build, and the repository.
 \begin{itemize}[leftmargin=1.4em]
-  \item \textbf{DS1302 RTC driver}: a 3-wire bit-banged interface with microsecond delays from the cycle
-  counter, BCD conversion, and read/write of the 31-byte battery-backed RAM that stores the alarm table.
-  \item \textbf{DS1302 RTC driver}: a 3-wire bit-banged interface with microsecond delays from the cycle
-  counter, BCD conversion, and read/write of the 31-byte battery-backed RAM that stores the alarm table.
-  \item \textbf{Buzzer / melody}: a non-blocking PWM player on TIM3 that walks a song as \texttt{\{frequency,
-  duration\}} notes without stalling the loop; 50\% duty, no clicks between notes. The final build plays a
-  recognisable tune.
-  \item \textbf{Integration}: set up the CubeMX project (100\,MHz clock, TIM3, USART1/2, GPIO), wrote the
-  interrupt-driven UART wrapper that feeds the protocol parser, and wired the main loop together.
-  \item \textbf{Management}: ran the Git repository and pull-request workflow, wrote the build scripts for both
-  firmwares, kept the wiring doc and parts list current, and did the final assembly and flashing.
-  \item \textbf{Problems solved}: flashing was unreliable at first, so switched to the official STM32 programmer;
-  and an ``it won't talk'' bug that looked like software turned out to be a loose jumper and a missing common
-  ground between the two boards.
-  \item \textbf{Lesson}: the careful, boring work, bit-level timing, a tidy repo, and a solid ground wire,
-  mattered as much as the clever code for getting the demo to actually run.
+  \item \textbf{Why this design}: The alarm must ring on time even if Wi-Fi is down. So the STM32 keeps the
+  clock, the alarm list and the buzzer, and the ESP32 only connects to the cloud. We used a DS1302 RTC because
+  it has its own battery. It keeps the time and stores the alarms in its small memory when the power is off.
+  The program runs in one main loop, so no part of it is allowed to wait or block. If the buzzer code waited
+  for each note, the sensor and the UART would stop working.
+  \item \textbf{DS1302 RTC driver}: The DS1302 uses a simple 3-wire bus (CE, IO, SCLK). The STM32 has no
+  hardware for it, so the driver toggles the pins in software.
+  \begin{itemize}[leftmargin=1.2em]
+    \item It uses the CPU cycle counter to make 1\,$\mu$s delays, because \texttt{HAL\_Delay()} only works in
+    milliseconds.
+    \item It sends and reads data one bit at a time. The IO pin switches between output (write) and input (read).
+    \item The chip stores time in BCD format, so the driver converts between BCD and normal numbers.
+    \item It checks the values before writing and turns write-protect back on after each write.
+    \item It saves the alarm table in the chip's 31-byte battery
+    RAM. If that data is invalid at startup, the alarm is ignored.
+  \end{itemize}
+  \item \textbf{Buzzer / melody}: The buzzer is passive, so it needs a square wave to make a sound. TIM3 makes
+  this wave with PWM.
+  \begin{itemize}[leftmargin=1.2em]
+    \item Each note is a pair \texttt{\{frequency, duration\}}. The timer period is set from the frequency,
+    with 50\% duty.
+    \item The player never waits. In each loop it checks whether the current note is finished, and if so it
+    moves to the next one.
+    \item There is a short 10\,ms silence between notes, so two of the same note sound separate.
+    \item The alarm song repeats until the user dismisses the alarm.
+  \end{itemize}
+  \item \textbf{Integration}: Set up the CubeMX project (100\,MHz clock, TIM3, USART1/2, GPIO) and wrote the
+  UART code: each received byte goes into a buffer from an interrupt, and the main loop reads and processes it.
+  I then connected everything in the main loop: read commands, check the sensor, read the clock, check alarms,
+  play the song, and send status to the ESP32.
+  \item \textbf{Management}: Managed the Git repository and the pull requests. I wrote the build scripts for
+  both boards and a script to run the tests. I kept the wiring document (15 wires) and the parts list up to
+  date, and did the final assembly and flashing.
+  \item \textbf{Problems solved}: Flashing did not always work, so I switched to the official STM32 programmer.
+  Later, the two boards could not talk to each other. It looked like a software bug, but the real cause was a
+  loose jumper wire and no shared ground between the boards. Adding one ground wire fixed it.
+  \item \textbf{Lesson}: The small, careful work mattered as much as the clever code: correct timing, a clean
+  repo, and good wiring. Next time, I would check the hardware first before looking for software bugs.
 \end{itemize}
 
 \end{document}
