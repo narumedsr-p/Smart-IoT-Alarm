@@ -243,20 +243,42 @@ NETPIE, and the small server that connects them.
     \end{itemize}
 \clearpage
 \subsection{M3 --- Embedded Logic \& Sensors \hfill Narongwas Benjalux}
-Responsible for the real-time logic and the wave sensor.
+Responsible for the STM32's decision real-time logic (when to ring, when to stop) and the wave sensor that feeds it.
+Both logic modules are HAL-free C taking plain inputs, so they run unchanged on the board and on a PC.
 \begin{itemize}[leftmargin=1.4em]
-  \item \textbf{Anti-cheat wave detector} (\texttt{wave\_detector}): a state machine
-  (\textsc{clear}$\to$\textsc{present}$\to$\textsc{cooldown}) that counts a wave only if the hand stays for
+  \item \textbf{Anti-cheat wave detector} (\texttt{App/wave\_detector.[ch]}): a four-state machine
+  (\textsc{clear}$\to$\textsc{present}
+  $\to$\textsc{cooldown}$\to$\textsc{clear}), count a wave if the hand stays for
   between a short and a long moment, rejecting quick flickers and a hand left hanging in front of the sensor.
-  \item \textbf{Alarm manager} (\texttt{alarm\_manager}): four slots checked against the RTC, with weekday masks,
-  once-per-day firing, same-second collisions (lower slot wins, the other is skipped), one-shot self-disarm, and
-  saving the slots into the DS1302's battery-backed memory.
-  \item \textbf{HC-SR04 driver} (\texttt{hcsr04.c}): sends the 10\,\textmu s trigger and times the echo pulse
-  with the cycle counter, giving distance in centimetres.
-  \item \textbf{Testing}: both logic modules are plain C and were unit-tested on a PC (\texttt{tests/run.sh})
-  with fake clock and buzzer stubs before any hardware existed, which caught several edge cases early.
-  \item \textbf{Problems solved}: tuned the distance threshold; and learned the hard way that the sensor reads
-  the nearest object, so a stray wire sitting in front of it had to be cleared before counting worked.
+  \item \textbf{HC-SR04 driver} (\texttt{hcsr04}): enables the Cortex-M4 DWT cycle counter for
+  microsecond timing, pulls Trig (PB0) low 2\,\textmu s then high 10\,\textmu s, and times how long Echo (PA8)
+  stays high; distance\,=\,echo\,\textmu s\,/\,58\,cm. A 38\,ms timeout on both edges returns 0 instead of
+  hanging the loop. It sets up its own pins, independent of CubeMX. The loop pings every 60\,ms (a read
+  blocks $\le$38\,ms); a hand is present when $0 < d \le 20$\,cm.
+  \item \textbf{Alarm manager} (\texttt{alarm\_manager}): four slots of \{\texttt{hh:mm:ss},
+  weekday mask (bit\,0\,=\,Mon \ldots\ bit\,6\,=\,Sun, 0\,=\,ring once), wave target 1--20, armed\} and a state
+  machine (\textsc{idle}/\textsc{armed}/\textsc{ringing}/
+  \textsc{dismissed}). \texttt{alarm\_tick()} runs every
+  loop and is idempotent: a slot fires only when the RTC second and weekday match and its
+  \texttt{last\_fired} day differs from today, so it rings once per day even though it is checked many times
+  within that second. Rules: if two slots are due in the same second the lower slot rings and the other emits
+  \texttt{SKIPPED}; a one-shot disarms itself once dismissed or skipped (\texttt{DISARMED}); reaching the
+  wave target emits \texttt{DISMISSED} with the seconds from ring to dismiss; cancelling the ringing slot stops
+  it silently; re-arming resets \texttt{last\_fired} so an edited alarm can still fire today. Bad input is
+  rejected so the ESP32 gets a \texttt{NAK} (\texttt{SLOT}, \texttt{ARG}, or \texttt{BUSY} for ``clear all''
+  while ringing). Events go out through a callback (\texttt{alarm\_set\_event\_cb}), so the manager knows
+  nothing about UART; the app turns each into a \texttt{\$EVT}/\texttt{\$WAV} frame. Every change is saved
+  as a magic byte plus 7 bytes per slot (29 of the DS1302's 31 RAM bytes), \texttt{last\_fired} included so a
+  reset cannot ring twice; on boot, a bad magic byte or invalid armed slot is treated as empty.
+  \item \textbf{Testing} (\texttt{tests/run.sh}, built with \texttt{-Wall -Wextra -Werror}):
+  \texttt{test\_wave.c} checks a 200\,ms wave counts, a 20\,ms glitch and an 800\,ms hold do not, and 8\,s idle
+  resets. \texttt{test\_alarm.c} uses fake DS1302/melody stubs to check weekday masks, no same-second re-fire,
+  dismiss timing, one-shot disarm, collisions, \texttt{BUSY}, reboot reload, and input validation.
+  \item \textbf{Problems solved}: the design first used a KY-032 IR sensor; since the FSM only takes a
+  ``hand present'' flag, moving to the HC-SR04 needed a new driver, not a logic change.
+  On the bench we tuned the 20\,cm threshold, and learned the sensor reads the \emph{nearest} object, so a stray
+  wire in front of it had to be cleared before counting worked. A stale wave count from the previous ring also
+  showed at the start of the next one; \texttt{alarm\_ring\_waves()} now returns 0 when not ringing.
   \item \textbf{Lesson}: writing the brain as pure, testable C meant it was already correct before bring-up, so
   on the bench we only had to deal with the wiring.
 \end{itemize}
